@@ -1,8 +1,8 @@
 package user
 
 import (
-	"github.com/rizkiar00/homework/internal/model"
-	"github.com/rizkiar00/homework/internal/repository/db/user/impl"
+	"github.com/rizkiar00/go-starter/internal/model"
+	"github.com/rizkiar00/go-starter/internal/repository/db/user/impl"
 	"go.uber.org/dig"
 )
 

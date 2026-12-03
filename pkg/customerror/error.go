@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/rizkiar00/homework/pkg/constant"
+	"github.com/rizkiar00/go-starter/pkg/constant"
 	"gorm.io/gorm"
 )
 

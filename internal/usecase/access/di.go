@@ -1,8 +1,8 @@
 package access
 
 import (
-	accessRepo "github.com/rizkiar00/homework/internal/repository/db/access"
-	"github.com/rizkiar00/homework/internal/usecase/access/impl"
+	accessRepo "github.com/rizkiar00/go-starter/internal/repository/db/access"
+	"github.com/rizkiar00/go-starter/internal/usecase/access/impl"
 	"go.uber.org/dig"
 )
 

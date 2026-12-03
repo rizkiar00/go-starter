@@ -2,7 +2,7 @@ package entity
 
 import "time"
 
-import "github.com/rizkiar00/homework/pkg/constant"
+import "github.com/rizkiar00/go-starter/pkg/constant"
 
 type User struct {
 	UserID        string     `gorm:"column:user_id;primaryKey;type:uuid"`

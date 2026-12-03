@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/rizkiar00/homework/internal/entity"
+	"github.com/rizkiar00/go-starter/internal/entity"
 )
 
 type Repository interface {

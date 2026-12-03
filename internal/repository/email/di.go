@@ -1,7 +1,7 @@
 package email
 
 import (
-	"github.com/rizkiar00/homework/internal/repository/email/resend"
+	"github.com/rizkiar00/go-starter/internal/repository/email/resend"
 	"go.uber.org/dig"
 )
 

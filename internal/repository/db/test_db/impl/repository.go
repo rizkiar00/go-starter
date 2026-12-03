@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rizkiar00/homework/internal/entity"
-	"github.com/rizkiar00/homework/internal/model"
-	"github.com/rizkiar00/homework/pkg/constant"
+	"github.com/rizkiar00/go-starter/internal/entity"
+	"github.com/rizkiar00/go-starter/internal/model"
+	"github.com/rizkiar00/go-starter/pkg/constant"
 	"gorm.io/gorm"
 )
 

@@ -1,18 +1,18 @@
 openapi: 3.0.3
 info:
-  title: Homework API
+  title: Go Starter API
   description: |
-    Homework API is a Go backend skeleton project built for practicing a work-style backend architecture.
+    Go Starter API is a Go backend starter project with a work-style clean architecture: CRUD plus simple user management.
     It includes Echo routing, PostgreSQL access through GORM, JWT authentication, role/action based access control, Swagger/OpenAPI, email verification, reset password flow, Redis-ready middleware, migrations, and Docker support.
 
     Backend API: https://be.rizkistarter.com
     Frontend Website: https://rizkistarter.com
-    Backend GitHub: https://github.com/rizkiar00/homework
-    Frontend GitHub: https://github.com/rizkiar00/homework-fe
+    Backend GitHub: https://github.com/rizkiar00/go-starter
+    Frontend GitHub: https://github.com/rizkiar00/next-starter
   version: 1.0.0
 externalDocs:
   description: Backend GitHub Repository
-  url: https://github.com/rizkiar00/homework
+  url: https://github.com/rizkiar00/go-starter
 servers:
   - url: https://be.rizkistarter.com
     description: Production
@@ -874,7 +874,7 @@ components:
           example: ok
         service:
           type: string
-          example: homework
+          example: go-starter-api
         env:
           type: string
           example: local

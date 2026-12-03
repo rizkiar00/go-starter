@@ -1,9 +1,9 @@
 package health
 
 import (
-	healthRepo "github.com/rizkiar00/homework/internal/repository/db/health"
-	"github.com/rizkiar00/homework/internal/usecase/health/impl"
-	"github.com/rizkiar00/homework/pkg/config"
+	healthRepo "github.com/rizkiar00/go-starter/internal/repository/db/health"
+	"github.com/rizkiar00/go-starter/internal/usecase/health/impl"
+	"github.com/rizkiar00/go-starter/pkg/config"
 	"go.uber.org/dig"
 )
 

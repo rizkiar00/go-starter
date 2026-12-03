@@ -3,7 +3,7 @@ package health
 import (
 	"context"
 
-	"github.com/rizkiar00/homework/internal/model"
+	"github.com/rizkiar00/go-starter/internal/model"
 )
 
 type Usecase interface {

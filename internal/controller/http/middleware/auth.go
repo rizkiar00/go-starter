@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v4"
-	"github.com/rizkiar00/homework/pkg/constant"
-	httpresponse "github.com/rizkiar00/homework/pkg/response"
-	"github.com/rizkiar00/homework/pkg/token"
+	"github.com/rizkiar00/go-starter/pkg/constant"
+	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
+	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 const UserClaimsKey = constant.ContextUserClaimsKey

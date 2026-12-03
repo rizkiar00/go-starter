@@ -5,10 +5,10 @@ import (
 	"strconv"
 
 	"github.com/labstack/echo/v4"
-	"github.com/rizkiar00/homework/internal/model"
-	accessUsecase "github.com/rizkiar00/homework/internal/usecase/access"
-	"github.com/rizkiar00/homework/pkg/constant"
-	httpresponse "github.com/rizkiar00/homework/pkg/response"
+	"github.com/rizkiar00/go-starter/internal/model"
+	accessUsecase "github.com/rizkiar00/go-starter/internal/usecase/access"
+	"github.com/rizkiar00/go-starter/pkg/constant"
+	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
 )
 
 type Controller struct {

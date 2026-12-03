@@ -1,4 +1,4 @@
-# Homework Go Backend
+# Go Starter API
 
 A Go backend playground built to practice a lightweight version of a work-style backend architecture. The project uses Echo, a simple Clean Architecture layout, PostgreSQL through GORM, JWT authentication, Swagger UI, and a private CRUD example for `test_table`.
 
@@ -9,8 +9,8 @@ The project is deployed on Google Cloud Platform using Cloud Run.
 - Backend API: `https://be.rizkistarter.com`
 - Backend Swagger: `https://be.rizkistarter.com/swagger`
 - Frontend Website: `https://rizkistarter.com`
-- Backend GitHub: `https://github.com/rizkiar00/homework`
-- Frontend GitHub: `https://github.com/rizkiar00/homework-fe`
+- Backend GitHub: `https://github.com/rizkiar00/go-starter`
+- Frontend GitHub: `https://github.com/rizkiar00/next-starter`
 
 The deployed database uses PostgreSQL on Neon Free Tier. The production deployment uses `DATABASE_URL` for the hosted PostgreSQL connection, while local development can still use a local PostgreSQL instance through `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, and `DB_PASSWORD`.
 
@@ -96,6 +96,12 @@ cp .env.example .env
 
 The complete environment variable template is maintained in `.env.example`.
 Do not commit real secret values such as `DATABASE_URL`, `JWT_SECRET`, `RESEND_API_KEY`, database passwords, or Redis passwords.
+
+When `APP_ENV=production`, the server refuses to start unless `JWT_SECRET` is set to a real value of at least 32 characters (the example placeholders are rejected). Generate one with:
+
+```bash
+openssl rand -base64 48
+```
 
 Use `DB_HOST=auto` for local development. It resolves to the Windows host when running from WSL, and falls back to `127.0.0.1` when running from Windows PowerShell.
 
@@ -245,7 +251,7 @@ Stop the server with `Ctrl+C`. The app will stop accepting new requests, wait fo
 If the global Go build cache has permission issues on Windows, use a local cache:
 
 ```powershell
-$env:GOCACHE="E:\Work\homework\.gocache"
+$env:GOCACHE="E:\Work\go-starter\.gocache"
 go run ./cmd/server
 ```
 
@@ -357,7 +363,7 @@ Regenerate the route file after changing `contract.yaml`:
 On Windows PowerShell, run the generator directly:
 
 ```powershell
-$env:GOCACHE="E:\Work\homework\.gocache"
+$env:GOCACHE="E:\Work\go-starter\.gocache"
 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen --config files\codegen\server.cfg.yaml -package http -o internal\controller\http\openapi_server.gen.go internal\controller\http\contract.yaml
 ```
 

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/rizkiar00/homework/internal/entity"
-	"github.com/rizkiar00/homework/pkg/config"
+	"github.com/rizkiar00/go-starter/internal/entity"
+	"github.com/rizkiar00/go-starter/pkg/config"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"

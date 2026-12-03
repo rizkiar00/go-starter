@@ -3,8 +3,8 @@ package test_db
 import (
 	"context"
 
-	"github.com/rizkiar00/homework/internal/entity"
-	"github.com/rizkiar00/homework/internal/model"
+	"github.com/rizkiar00/go-starter/internal/entity"
+	"github.com/rizkiar00/go-starter/internal/model"
 )
 
 type Repository interface {

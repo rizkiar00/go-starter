@@ -1,12 +1,12 @@
 package di
 
 import (
-	"github.com/rizkiar00/homework/internal/controller/http"
-	"github.com/rizkiar00/homework/internal/repository"
-	"github.com/rizkiar00/homework/internal/usecase"
-	"github.com/rizkiar00/homework/pkg/config"
-	"github.com/rizkiar00/homework/pkg/resource"
-	"github.com/rizkiar00/homework/pkg/token"
+	"github.com/rizkiar00/go-starter/internal/controller/http"
+	"github.com/rizkiar00/go-starter/internal/repository"
+	"github.com/rizkiar00/go-starter/internal/usecase"
+	"github.com/rizkiar00/go-starter/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/resource"
+	"github.com/rizkiar00/go-starter/pkg/token"
 	"go.uber.org/dig"
 )
 

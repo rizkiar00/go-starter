@@ -2,8 +2,8 @@ package resource
 
 import (
 	"github.com/redis/go-redis/v9"
-	"github.com/rizkiar00/homework/internal/model"
-	"github.com/rizkiar00/homework/pkg/config"
+	"github.com/rizkiar00/go-starter/internal/model"
+	"github.com/rizkiar00/go-starter/pkg/config"
 )
 
 func NewRedis(cfg config.Config) model.Redis {

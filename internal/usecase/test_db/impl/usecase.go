@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/rizkiar00/homework/internal/entity"
-	"github.com/rizkiar00/homework/internal/model"
-	testDBRepo "github.com/rizkiar00/homework/internal/repository/db/test_db"
-	"github.com/rizkiar00/homework/pkg/constant"
-	"github.com/rizkiar00/homework/pkg/customerror"
-	"github.com/rizkiar00/homework/pkg/token"
+	"github.com/rizkiar00/go-starter/internal/entity"
+	"github.com/rizkiar00/go-starter/internal/model"
+	testDBRepo "github.com/rizkiar00/go-starter/internal/repository/db/test_db"
+	"github.com/rizkiar00/go-starter/pkg/constant"
+	"github.com/rizkiar00/go-starter/pkg/customerror"
+	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 type usecase struct {

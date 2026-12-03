@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rizkiar00/homework/internal/entity"
-	"github.com/rizkiar00/homework/internal/model"
-	accessRepo "github.com/rizkiar00/homework/internal/repository/db/access"
-	"github.com/rizkiar00/homework/pkg/customerror"
+	"github.com/rizkiar00/go-starter/internal/entity"
+	"github.com/rizkiar00/go-starter/internal/model"
+	accessRepo "github.com/rizkiar00/go-starter/internal/repository/db/access"
+	"github.com/rizkiar00/go-starter/pkg/customerror"
 )
 
 type usecase struct {

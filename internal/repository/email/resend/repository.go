@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rizkiar00/homework/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/config"
 )
 
 const sendEmailURL = "https://api.resend.com/emails"

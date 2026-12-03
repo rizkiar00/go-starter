@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/rizkiar00/homework/internal/model"
-	"github.com/rizkiar00/homework/pkg/constant"
+	"github.com/rizkiar00/go-starter/internal/model"
+	"github.com/rizkiar00/go-starter/pkg/constant"
 )
 
 type repository struct {

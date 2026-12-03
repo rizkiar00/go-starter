@@ -1,6 +1,6 @@
 package entity
 
-import "github.com/rizkiar00/homework/pkg/constant"
+import "github.com/rizkiar00/go-starter/pkg/constant"
 
 type Action struct {
 	ActionID   int64  `gorm:"column:action_id;primaryKey;autoIncrement"`

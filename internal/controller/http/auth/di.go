@@ -1,8 +1,8 @@
 package auth
 
 import (
-	authUsecase "github.com/rizkiar00/homework/internal/usecase/auth"
-	"github.com/rizkiar00/homework/pkg/token"
+	authUsecase "github.com/rizkiar00/go-starter/internal/usecase/auth"
+	"github.com/rizkiar00/go-starter/pkg/token"
 	"go.uber.org/dig"
 )
 

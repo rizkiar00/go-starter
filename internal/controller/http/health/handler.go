@@ -4,9 +4,9 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v4"
-	healthUsecase "github.com/rizkiar00/homework/internal/usecase/health"
-	"github.com/rizkiar00/homework/pkg/constant"
-	httpresponse "github.com/rizkiar00/homework/pkg/response"
+	healthUsecase "github.com/rizkiar00/go-starter/internal/usecase/health"
+	"github.com/rizkiar00/go-starter/pkg/constant"
+	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
 )
 
 type Controller struct {

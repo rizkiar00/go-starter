@@ -1,7 +1,7 @@
 package health
 
 import (
-	healthUsecase "github.com/rizkiar00/homework/internal/usecase/health"
+	healthUsecase "github.com/rizkiar00/go-starter/internal/usecase/health"
 	"go.uber.org/dig"
 )
 

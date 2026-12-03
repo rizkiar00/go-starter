@@ -5,7 +5,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/rizkiar00/homework/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/config"
 )
 
 type Claims struct {

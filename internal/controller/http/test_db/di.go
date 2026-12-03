@@ -1,8 +1,8 @@
 package test_db
 
 import (
-	testDBUsecase "github.com/rizkiar00/homework/internal/usecase/test_db"
-	"github.com/rizkiar00/homework/pkg/token"
+	testDBUsecase "github.com/rizkiar00/go-starter/internal/usecase/test_db"
+	"github.com/rizkiar00/go-starter/pkg/token"
 	"go.uber.org/dig"
 )
 

@@ -3,10 +3,10 @@ package http
 import (
 	"github.com/labstack/echo/v4"
 	"github.com/oapi-codegen/runtime/types"
-	"github.com/rizkiar00/homework/internal/controller/http/access"
-	"github.com/rizkiar00/homework/internal/controller/http/auth"
-	"github.com/rizkiar00/homework/internal/controller/http/health"
-	"github.com/rizkiar00/homework/internal/controller/http/test_db"
+	"github.com/rizkiar00/go-starter/internal/controller/http/access"
+	"github.com/rizkiar00/go-starter/internal/controller/http/auth"
+	"github.com/rizkiar00/go-starter/internal/controller/http/health"
+	"github.com/rizkiar00/go-starter/internal/controller/http/test_db"
 )
 
 type APIHandler struct {

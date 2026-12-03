@@ -1,10 +1,10 @@
 package usecase
 
 import (
-	"github.com/rizkiar00/homework/internal/usecase/access"
-	"github.com/rizkiar00/homework/internal/usecase/auth"
-	"github.com/rizkiar00/homework/internal/usecase/health"
-	"github.com/rizkiar00/homework/internal/usecase/test_db"
+	"github.com/rizkiar00/go-starter/internal/usecase/access"
+	"github.com/rizkiar00/go-starter/internal/usecase/auth"
+	"github.com/rizkiar00/go-starter/internal/usecase/health"
+	"github.com/rizkiar00/go-starter/internal/usecase/test_db"
 	"go.uber.org/dig"
 )
 

@@ -3,10 +3,10 @@ package impl
 import (
 	"context"
 
-	"github.com/rizkiar00/homework/internal/model"
-	healthRepo "github.com/rizkiar00/homework/internal/repository/db/health"
-	"github.com/rizkiar00/homework/pkg/config"
-	"github.com/rizkiar00/homework/pkg/constant"
+	"github.com/rizkiar00/go-starter/internal/model"
+	healthRepo "github.com/rizkiar00/go-starter/internal/repository/db/health"
+	"github.com/rizkiar00/go-starter/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/constant"
 )
 
 type usecase struct {

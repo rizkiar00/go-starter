@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/rizkiar00/homework/internal/model"
+	"github.com/rizkiar00/go-starter/internal/model"
 )
 
 const blacklistKeyPrefix = "auth:blacklist:"

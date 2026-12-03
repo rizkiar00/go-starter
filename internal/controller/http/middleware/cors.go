@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
-	"github.com/rizkiar00/homework/pkg/config"
-	"github.com/rizkiar00/homework/pkg/constant"
+	"github.com/rizkiar00/go-starter/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/constant"
 )
 
 func CORS(cfg config.HTTPConfig) echoMiddleware.CORSConfig {

@@ -1,9 +1,9 @@
 package repository
 
 import (
-	dbrepo "github.com/rizkiar00/homework/internal/repository/db"
-	emailrepo "github.com/rizkiar00/homework/internal/repository/email"
-	"github.com/rizkiar00/homework/internal/repository/email/resend"
+	dbrepo "github.com/rizkiar00/go-starter/internal/repository/db"
+	emailrepo "github.com/rizkiar00/go-starter/internal/repository/email"
+	"github.com/rizkiar00/go-starter/internal/repository/email/resend"
 	"go.uber.org/dig"
 )
 

@@ -30,3 +30,6 @@ go.work
 
 # Local logs
 logs/
+
+# Build output
+bin/

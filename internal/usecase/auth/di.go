@@ -1,11 +1,11 @@
 package auth
 
 import (
-	userRepo "github.com/rizkiar00/homework/internal/repository/db/user"
-	emailRepo "github.com/rizkiar00/homework/internal/repository/email"
-	"github.com/rizkiar00/homework/internal/usecase/auth/impl"
-	"github.com/rizkiar00/homework/pkg/config"
-	"github.com/rizkiar00/homework/pkg/token"
+	userRepo "github.com/rizkiar00/go-starter/internal/repository/db/user"
+	emailRepo "github.com/rizkiar00/go-starter/internal/repository/email"
+	"github.com/rizkiar00/go-starter/internal/usecase/auth/impl"
+	"github.com/rizkiar00/go-starter/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/token"
 	"go.uber.org/dig"
 )
 

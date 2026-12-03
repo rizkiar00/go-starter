@@ -3,8 +3,8 @@ package auth
 import (
 	"context"
 
-	"github.com/rizkiar00/homework/internal/model"
-	"github.com/rizkiar00/homework/pkg/token"
+	"github.com/rizkiar00/go-starter/internal/model"
+	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 type Usecase interface {

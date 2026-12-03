@@ -1,8 +1,8 @@
 package test_db
 
 import (
-	testDBRepo "github.com/rizkiar00/homework/internal/repository/db/test_db"
-	"github.com/rizkiar00/homework/internal/usecase/test_db/impl"
+	testDBRepo "github.com/rizkiar00/go-starter/internal/repository/db/test_db"
+	"github.com/rizkiar00/go-starter/internal/usecase/test_db/impl"
 	"go.uber.org/dig"
 )
 

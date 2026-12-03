@@ -4,12 +4,12 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v4"
-	"github.com/rizkiar00/homework/internal/controller/http/middleware"
-	"github.com/rizkiar00/homework/internal/model"
-	authUsecase "github.com/rizkiar00/homework/internal/usecase/auth"
-	"github.com/rizkiar00/homework/pkg/constant"
-	httpresponse "github.com/rizkiar00/homework/pkg/response"
-	"github.com/rizkiar00/homework/pkg/token"
+	"github.com/rizkiar00/go-starter/internal/controller/http/middleware"
+	"github.com/rizkiar00/go-starter/internal/model"
+	authUsecase "github.com/rizkiar00/go-starter/internal/usecase/auth"
+	"github.com/rizkiar00/go-starter/pkg/constant"
+	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
+	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 type Controller struct {

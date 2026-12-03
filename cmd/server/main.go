@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
-	"github.com/rizkiar00/homework/internal/model"
-	"github.com/rizkiar00/homework/pkg/config"
-	"github.com/rizkiar00/homework/pkg/di"
+	"github.com/rizkiar00/go-starter/internal/model"
+	"github.com/rizkiar00/go-starter/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/di"
 	"github.com/sirupsen/logrus"
 	"go.uber.org/dig"
 )
@@ -39,6 +39,10 @@ type appParams struct {
 }
 
 func run(params appParams) error {
+	if err := params.Config.JWT.Validate(params.Config.AppConfig.Env); err != nil {
+		return err
+	}
+
 	params.Logger.WithFields(logrus.Fields{
 		"service": params.Config.AppConfig.Name,
 		"env":     params.Config.AppConfig.Env,

@@ -7,9 +7,9 @@ import (
 
 	"github.com/labstack/echo/v4"
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
-	"github.com/rizkiar00/homework/pkg/config"
-	"github.com/rizkiar00/homework/pkg/constant"
-	httpresponse "github.com/rizkiar00/homework/pkg/response"
+	"github.com/rizkiar00/go-starter/pkg/config"
+	"github.com/rizkiar00/go-starter/pkg/constant"
+	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
 )
 
 func Timeout(cfg config.HTTPConfig) echoMiddleware.ContextTimeoutConfig {

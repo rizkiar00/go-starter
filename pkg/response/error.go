@@ -2,7 +2,7 @@ package response
 
 import (
 	"github.com/labstack/echo/v4"
-	"github.com/rizkiar00/homework/pkg/customerror"
+	"github.com/rizkiar00/go-starter/pkg/customerror"
 )
 
 func CustomError(ctx echo.Context, err error) error {

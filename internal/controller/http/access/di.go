@@ -1,7 +1,7 @@
 package access
 
 import (
-	accessUsecase "github.com/rizkiar00/homework/internal/usecase/access"
+	accessUsecase "github.com/rizkiar00/go-starter/internal/usecase/access"
 	"go.uber.org/dig"
 )
 

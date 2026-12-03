@@ -3,7 +3,7 @@ package entity
 import (
 	"time"
 
-	"github.com/rizkiar00/homework/pkg/constant"
+	"github.com/rizkiar00/go-starter/pkg/constant"
 )
 
 type UserEmailVerification struct {

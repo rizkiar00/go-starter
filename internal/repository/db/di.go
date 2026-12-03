@@ -1,10 +1,10 @@
 package db
 
 import (
-	"github.com/rizkiar00/homework/internal/repository/db/access"
-	"github.com/rizkiar00/homework/internal/repository/db/health"
-	"github.com/rizkiar00/homework/internal/repository/db/test_db"
-	"github.com/rizkiar00/homework/internal/repository/db/user"
+	"github.com/rizkiar00/go-starter/internal/repository/db/access"
+	"github.com/rizkiar00/go-starter/internal/repository/db/health"
+	"github.com/rizkiar00/go-starter/internal/repository/db/test_db"
+	"github.com/rizkiar00/go-starter/internal/repository/db/user"
 	"go.uber.org/dig"
 )
 
