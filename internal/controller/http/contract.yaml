@@ -188,6 +188,14 @@ paths:
         - auth
       operationId: Login
       summary: Login and get access token
+      description: |
+        On success the access token is returned in the body (for API clients such as Swagger UI,
+        which send it as `Authorization: Bearer <token>`) and also set as an HttpOnly, SameSite=Strict
+        session cookie for browsers. Private endpoints accept either one; the header wins when both are sent.
+
+        Wrong passwords are counted per username. After `AUTH_LOGIN_MAX_FAILED_ATTEMPTS` failures
+        (default 5) within `AUTH_LOGIN_LOCK_MINUTES` (default 15), login for that username returns 429.
+        "Email is not verified" is only returned after the password has been checked.
       requestBody:
         required: true
         content:
@@ -207,12 +215,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too many requests or too many failed login attempts for this username
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /auth/logout:
     post:
       tags:
         - auth
       operationId: Logout
       summary: Logout current access token
+      description: Revokes the token (when Redis is enabled) and clears the browser session cookie.
       security:
         - bearerAuth: []
       responses:

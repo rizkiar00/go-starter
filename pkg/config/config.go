@@ -7,6 +7,7 @@ import (
 
 type Config struct {
 	AppConfig AppConfig
+	Auth      AuthConfig
 	Database  DatabaseConfig
 	HTTP      HTTPConfig
 	JWT       JWTConfig

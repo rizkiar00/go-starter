@@ -29,3 +29,7 @@ const (
 	MessageEmailRequestTooFrequent   = "please wait before requesting another email code"
 	MessageEmailRequestLimitExceeded = "too many email code requests, please try again later"
 )
+
+const (
+	MessageLoginTooManyAttempts = "too many failed login attempts, please try again later"
+)

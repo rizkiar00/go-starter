@@ -33,21 +33,34 @@ const (
 	maxEmailCodeRequests    = 3
 )
 
-type usecase struct {
-	cfg          config.Config
-	repo         userRepo.Repository
-	emailRepo    emailRepo.Repository
-	tokenService *token.Service
-	blacklist    *token.Blacklist
+// dummyPasswordHash is compared against when a username does not exist, so a
+// failed login takes about as long whether or not the account exists.
+var dummyPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("go-starter-timing-equalizer"), bcrypt.DefaultCost)
+
+// LoginAttemptLimiter tracks failed logins per username.
+type LoginAttemptLimiter interface {
+	Blocked(ctx context.Context, key string) bool
+	RecordFailure(ctx context.Context, key string)
+	Reset(ctx context.Context, key string)
 }
 
-func New(cfg config.Config, repo userRepo.Repository, emailRepo emailRepo.Repository, tokenService *token.Service, blacklist *token.Blacklist) *usecase {
+type usecase struct {
+	cfg           config.Config
+	repo          userRepo.Repository
+	emailRepo     emailRepo.Repository
+	tokenService  *token.Service
+	blacklist     *token.Blacklist
+	loginAttempts LoginAttemptLimiter
+}
+
+func New(cfg config.Config, repo userRepo.Repository, emailRepo emailRepo.Repository, tokenService *token.Service, blacklist *token.Blacklist, loginAttempts LoginAttemptLimiter) *usecase {
 	return &usecase{
-		cfg:          cfg,
-		repo:         repo,
-		emailRepo:    emailRepo,
-		tokenService: tokenService,
-		blacklist:    blacklist,
+		cfg:           cfg,
+		repo:          repo,
+		emailRepo:     emailRepo,
+		tokenService:  tokenService,
+		blacklist:     blacklist,
+		loginAttempts: loginAttempts,
 	}
 }
 
@@ -296,19 +309,34 @@ func (u *usecase) ResetPassword(ctx context.Context, request model.ResetPassword
 }
 
 func (u *usecase) Login(ctx context.Context, request model.LoginRequest) (model.LoginResponse, error) {
-	row, err := u.repo.FindByUsername(ctx, strings.TrimSpace(request.Username))
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return model.LoginResponse{}, customerror.Unauthorized(constant.MessageInvalidAuthCredential)
-		}
-		return model.LoginResponse{}, err
+	username := strings.TrimSpace(request.Username)
+	attemptKey := strings.ToLower(username)
+	if u.loginAttempts.Blocked(ctx, attemptKey) {
+		return model.LoginResponse{}, customerror.TooManyRequests(constant.MessageLoginTooManyAttempts)
 	}
-	if !row.IsActive || !row.EmailVerified {
-		return model.LoginResponse{}, customerror.Unauthorized(constant.MessageEmailNotVerified)
+
+	row, err := u.repo.FindByUsername(ctx, username)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.LoginResponse{}, err
+		}
+		// Spend the same bcrypt time as a real check, so the response time does
+		// not reveal whether the username exists.
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(request.Password))
+		u.loginAttempts.RecordFailure(ctx, attemptKey)
+		return model.LoginResponse{}, customerror.Unauthorized(constant.MessageInvalidAuthCredential)
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(row.PasswordHash), []byte(request.Password)); err != nil {
+		u.loginAttempts.RecordFailure(ctx, attemptKey)
 		return model.LoginResponse{}, customerror.Unauthorized(constant.MessageInvalidAuthCredential)
+	}
+	u.loginAttempts.Reset(ctx, attemptKey)
+
+	// The password is correct, so the caller owns this account and may learn
+	// why the login is refused.
+	if !row.IsActive || !row.EmailVerified {
+		return model.LoginResponse{}, customerror.Unauthorized(constant.MessageEmailNotVerified)
 	}
 
 	accessToken, expiresIn, err := u.tokenService.Generate(row.UserID, row.Username, row.Role)

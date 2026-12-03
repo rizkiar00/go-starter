@@ -53,6 +53,7 @@ func NewRouter(params RouterParams) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = false
 	e.HTTPErrorHandler = middleware.HTTPErrorHandler(params.Logger)
+	e.IPExtractor = middleware.ClientIPExtractor(params.Config.HTTP)
 	e.Use(middleware.RequestID())
 	e.Use(middleware.RequestLogger(params.Logger))
 	e.Use(middleware.Recover(params.Logger))
@@ -76,18 +77,18 @@ func NewRouter(params RouterParams) *echo.Echo {
 			"ForgotPassword":     authRateLimitMiddleware(params.Config.HTTP, params.Redis),
 			"ResetPassword":      authRateLimitMiddleware(params.Config.HTTP, params.Redis),
 			"Login":              authRateLimitMiddleware(params.Config.HTTP, params.Redis),
-			"Logout":             privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"GetMe":              privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"GetTestDBList":      privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"CreateTestDB":       privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"GetTestDBByID":      privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"UpdateTestDB":       privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"DeleteTestDB":       privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"GetActions":         privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"CreateRole":         privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"UpdateRole":         privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"SetRoleActions":     privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
-			"AssignUserRole":     privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis),
+			"Logout":             privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"GetMe":              privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"GetTestDBList":      privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"CreateTestDB":       privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"GetTestDBByID":      privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"UpdateTestDB":       privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"DeleteTestDB":       privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"GetActions":         privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"CreateRole":         privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"UpdateRole":         privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"SetRoleActions":     privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
+			"AssignUserRole":     privateMiddlewares(params.TokenService, params.TokenBlacklist, params.AccessRepository, params.Redis, params.Config.Auth.AccessTokenCookieName()),
 		},
 	})
 	registerSwaggerRoutes(e)
@@ -101,9 +102,9 @@ func authRateLimitMiddleware(cfg config.HTTPConfig, redis model.Redis) []echo.Mi
 	}
 }
 
-func privateMiddlewares(tokenService *token.Service, blacklist *token.Blacklist, repo accessRepo.Repository, redis model.Redis) []echo.MiddlewareFunc {
+func privateMiddlewares(tokenService *token.Service, blacklist *token.Blacklist, repo accessRepo.Repository, redis model.Redis, cookieName string) []echo.MiddlewareFunc {
 	return []echo.MiddlewareFunc{
-		middleware.JWT(tokenService, blacklist),
+		middleware.JWT(tokenService, blacklist, cookieName),
 		middleware.ActionAccess(repo, redis),
 	}
 }

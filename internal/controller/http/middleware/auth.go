@@ -12,16 +12,14 @@ import (
 
 const UserClaimsKey = constant.ContextUserClaimsKey
 
-func JWT(tokenService *token.Service, blacklist *token.Blacklist) echo.MiddlewareFunc {
+// JWT accepts the access token from an "Authorization: Bearer" header (API
+// clients, Swagger UI) or, when that header is absent, from the HttpOnly
+// session cookie set at login (browsers).
+func JWT(tokenService *token.Service, blacklist *token.Blacklist, cookieName string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(ctx echo.Context) error {
-			header := ctx.Request().Header.Get(echo.HeaderAuthorization)
-			if header == "" {
-				return httpresponse.Error(ctx, http.StatusUnauthorized, constant.CodeUnauthorized, constant.MessageUnauthorized)
-			}
-
-			value := strings.TrimPrefix(header, constant.AuthorizationBearerPrefix)
-			if value == header || value == "" {
+			value, ok := accessToken(ctx, cookieName)
+			if !ok {
 				return httpresponse.Error(ctx, http.StatusUnauthorized, constant.CodeUnauthorized, constant.MessageUnauthorized)
 			}
 
@@ -37,4 +35,24 @@ func JWT(tokenService *token.Service, blacklist *token.Blacklist) echo.Middlewar
 			return next(ctx)
 		}
 	}
+}
+
+func accessToken(ctx echo.Context, cookieName string) (string, bool) {
+	if header := ctx.Request().Header.Get(echo.HeaderAuthorization); header != "" {
+		value := strings.TrimPrefix(header, constant.AuthorizationBearerPrefix)
+		if value == header || value == "" {
+			return "", false
+		}
+		return value, true
+	}
+
+	if cookieName == "" {
+		return "", false
+	}
+	cookie, err := ctx.Cookie(cookieName)
+	if err != nil || cookie.Value == "" {
+		return "", false
+	}
+
+	return cookie.Value, true
 }

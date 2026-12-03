@@ -7,34 +7,19 @@ import (
 	"github.com/rizkiar00/go-starter/internal/controller/http/middleware"
 	"github.com/rizkiar00/go-starter/internal/model"
 	authUsecase "github.com/rizkiar00/go-starter/internal/usecase/auth"
+	"github.com/rizkiar00/go-starter/pkg/config"
 	"github.com/rizkiar00/go-starter/pkg/constant"
 	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
 	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 type Controller struct {
-	uc           authUsecase.Usecase
-	tokenService *token.Service
-	blacklist    *token.Blacklist
+	uc  authUsecase.Usecase
+	cfg config.Config
 }
 
-func NewController(uc authUsecase.Usecase, tokenService *token.Service, blacklist *token.Blacklist) *Controller {
-	return &Controller{
-		uc:           uc,
-		tokenService: tokenService,
-		blacklist:    blacklist,
-	}
-}
-
-func (c *Controller) RegisterRoutes(e *echo.Echo) {
-	e.POST("/auth/register", c.Register)
-	e.POST("/auth/verify-email", c.VerifyEmail)
-	e.POST("/auth/resend-verification", c.ResendVerification)
-	e.POST("/auth/forgot-password", c.ForgotPassword)
-	e.POST("/auth/reset-password", c.ResetPassword)
-	e.POST("/auth/login", c.Login)
-	e.POST("/auth/logout", c.Logout, middleware.JWT(c.tokenService, c.blacklist))
-	e.GET("/auth/me", c.Me, middleware.JWT(c.tokenService, c.blacklist))
+func NewController(uc authUsecase.Usecase, cfg config.Config) *Controller {
+	return &Controller{uc: uc, cfg: cfg}
 }
 
 func (c *Controller) Register(ctx echo.Context) error {
@@ -114,6 +99,10 @@ func (c *Controller) Login(ctx echo.Context) error {
 		return httpresponse.CustomError(ctx, err)
 	}
 
+	// Browsers use the HttpOnly cookie. The token stays in the body for API
+	// clients such as Swagger UI, which send it as a Bearer header.
+	ctx.SetCookie(c.accessTokenCookie(response.AccessToken, response.ExpiresIn))
+
 	return httpresponse.JSON(ctx, http.StatusOK, constant.CodeSuccess, constant.MessageSuccess, response)
 }
 
@@ -140,6 +129,20 @@ func (c *Controller) Logout(ctx echo.Context) error {
 	if err := c.uc.Logout(ctx.Request().Context(), claims); err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
+	ctx.SetCookie(c.accessTokenCookie("", -1))
 
 	return httpresponse.JSON(ctx, http.StatusOK, constant.CodeSuccess, constant.MessageSuccess, nil)
+}
+
+// accessTokenCookie builds the session cookie. A negative maxAge deletes it.
+func (c *Controller) accessTokenCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name:     c.cfg.Auth.AccessTokenCookieName(),
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   c.cfg.Auth.CookieSecure,
+		SameSite: http.SameSiteStrictMode,
+	}
 }

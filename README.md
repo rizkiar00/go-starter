@@ -334,11 +334,31 @@ The server applies these request guards:
 - Auth rate limit: `HTTP_AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE`, default `5` requests per minute per IP for public auth endpoints.
 - Email sending limit: max 3 email codes per email within 15 minutes for `POST /auth/register`, `POST /auth/resend-verification`, and `POST /auth/forgot-password`.
 - Email sending cooldown: 60 seconds before the same email can request another code.
+- Failed login limit: after `AUTH_LOGIN_MAX_FAILED_ATTEMPTS` wrong passwords (default `5`) for one username within `AUTH_LOGIN_LOCK_MINUTES` (default `15`), login for that username returns `429` until the window ends. This works even when many attackers share or rotate IPs.
 - Body limit: `HTTP_BODY_LIMIT`, default `1M`.
 - Request timeout: `HTTP_TIMEOUT_SECONDS`, default `30` seconds.
 
 When the rate limit is exceeded, the API returns `429 Too Many Requests`.
 When the request body is too large, the API returns `413 Payload Too Large`.
+
+### Client IP behind proxies
+
+Per-IP limits are only as good as the IP the server sees. `X-Forwarded-For` can be sent by anyone, so the
+server never trusts its leftmost entry. It picks the client IP in this order:
+
+1. `X-Client-IP`, only when the request also carries `X-Proxy-Secret` equal to `HTTP_PROXY_SECRET`. The
+   frontend Nginx sets both headers and overwrites any value the browser sent.
+2. The entry `HTTP_TRUSTED_PROXY_HOPS` positions from the right of `X-Forwarded-For`. Each proxy appends the
+   address it received the request from, so counting from the right skips your own proxies.
+3. The TCP peer address. This is the default (`HTTP_TRUSTED_PROXY_HOPS=0`), which suits local development.
+
+For the Cloud Run deployment:
+
+- Set the same random value as `HTTP_PROXY_SECRET` here and as `BACKEND_PROXY_SECRET` on the frontend
+  service, so browser traffic through the frontend is limited per real user instead of per Nginx instance.
+- Set `HTTP_TRUSTED_PROXY_HOPS=1` so people calling the API directly (for example from Swagger) are limited by
+  the address Google's front end appended. Check the `remote_ip` field in the request logs after deploying
+  and adjust if it shows a Google address instead of the caller's.
 
 ## API Contract
 
@@ -370,8 +390,14 @@ go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen --config files\c
 ## Runtime Notes
 
 - Auth uses stateless JWT access tokens.
+- Login returns the token in the body and also sets it as an `HttpOnly`, `Secure`, `SameSite=Strict` cookie
+  (`AUTH_COOKIE_NAME`, default `access_token`). Browsers use the cookie, so page scripts never see the token.
+  API clients and Swagger send `Authorization: Bearer <token>`; the header wins when both are present.
+- `SameSite=Strict` keeps the cookie off cross-site requests, which covers CSRF for this setup. The browser
+  app must be served from the same site as the API, which the frontend Nginx `/api` proxy already does.
 - There is no refresh token flow yet.
-- Logout stores the current JWT `jti` in Redis blacklist until the token expires when Redis is enabled.
+- Logout clears the cookie. When Redis is enabled it also stores the current JWT `jti` in a Redis blacklist
+  until the token expires, so a copied token stops working too.
 - Swagger UI loads assets from the `swagger-ui-dist` CDN, so opening Swagger UI needs internet access.
 - Redis is wired as an optional app resource and is checked by `/readiness` when `REDIS_ENABLED=true`.
 
@@ -383,6 +409,7 @@ Current Redis-backed behavior:
 
 - Shared rate limiting across app instances. If Redis is enabled, global and auth rate limit counters are stored in Redis instead of local memory.
 - JWT logout blacklist. `POST /auth/logout` stores the current token `jti` in Redis with TTL until the token expires.
+- Failed login counters per username, shared across app instances.
 - Action access cache. Private endpoint permission checks are cached in Redis for a short time and invalidated when role access or user role assignment changes.
 
 Redis persistence can be enabled at the Redis server level. Common options are:

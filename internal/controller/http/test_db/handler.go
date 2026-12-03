@@ -15,26 +15,11 @@ import (
 )
 
 type Controller struct {
-	uc           testDBUsecase.Usecase
-	tokenService *token.Service
-	blacklist    *token.Blacklist
+	uc testDBUsecase.Usecase
 }
 
-func NewController(uc testDBUsecase.Usecase, tokenService *token.Service, blacklist *token.Blacklist) *Controller {
-	return &Controller{
-		uc:           uc,
-		tokenService: tokenService,
-		blacklist:    blacklist,
-	}
-}
-
-func (c *Controller) RegisterRoutes(e *echo.Echo) {
-	group := e.Group("/test_db", middleware.JWT(c.tokenService, c.blacklist))
-	group.POST("", c.Create)
-	group.GET("", c.FindAll)
-	group.GET("/:test_id", c.FindByID)
-	group.PUT("/:test_id", c.Update)
-	group.DELETE("/:test_id", c.Delete)
+func NewController(uc testDBUsecase.Usecase) *Controller {
+	return &Controller{uc: uc}
 }
 
 func (c *Controller) Create(ctx echo.Context) error {

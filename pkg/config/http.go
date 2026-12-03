@@ -13,6 +13,16 @@ type HTTPConfig struct {
 	RateLimitBurst                 int    `env:"HTTP_RATE_LIMIT_BURST" envDefault:"60"`
 	AuthRateLimitRequestsPerMinute int    `env:"HTTP_AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE" envDefault:"5"`
 	AuthRateLimitBurst             int    `env:"HTTP_AUTH_RATE_LIMIT_BURST" envDefault:"5"`
+
+	// TrustedProxyHops is how many proxies in front of the app append to
+	// X-Forwarded-For. 0 uses the TCP peer address and ignores the header.
+	// The client IP is read from the right, so a client cannot spoof it by
+	// sending its own X-Forwarded-For.
+	TrustedProxyHops int `env:"HTTP_TRUSTED_PROXY_HOPS" envDefault:"0"`
+	// ProxySecret, when set, lets a trusted reverse proxy (the frontend Nginx)
+	// pass the browser IP in X-Client-IP. The header is ignored unless the
+	// request also carries X-Proxy-Secret with this exact value.
+	ProxySecret string `env:"HTTP_PROXY_SECRET"`
 }
 
 func (c HTTPConfig) AllowedOrigins() []string {
