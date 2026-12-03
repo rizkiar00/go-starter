@@ -11,12 +11,15 @@ type UpdateTestDBRequest struct {
 }
 
 type TestDBResponse struct {
-	TestID    string     `json:"test_id"`
-	DescTest  *string    `json:"desc_test"`
+	TestID   string `json:"test_id"`
+	DescTest string `json:"desc_test"`
+	// CreatedBy and UpdatedBy are usernames; null means a guest.
 	CreatedBy *string    `json:"created_by"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedBy *string    `json:"updated_by"`
 	UpdatedAt *time.Time `json:"updated_at"`
+	// CanDelete tells the caller whether it may delete this row.
+	CanDelete bool `json:"can_delete"`
 }
 
 type TestDBListRequest struct {
@@ -24,6 +27,8 @@ type TestDBListRequest struct {
 	Limit    int
 	OrderBy  string
 	OrderDir string
+	// Mine limits the list to rows the signed-in caller created.
+	Mine bool
 }
 
 type TestDBFindAllOption struct {
@@ -31,8 +36,8 @@ type TestDBFindAllOption struct {
 	Offset   int
 	OrderBy  string
 	OrderDir string
-	UserID   string
-	Role     string
+	// CreatedBy, when set, limits the list to rows created by this user ID.
+	CreatedBy string
 }
 
 type TestDBListResponse struct {

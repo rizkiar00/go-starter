@@ -3,7 +3,6 @@ package impl
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/rizkiar00/go-starter/internal/entity"
@@ -11,6 +10,8 @@ import (
 	"github.com/rizkiar00/go-starter/pkg/constant"
 	"gorm.io/gorm"
 )
+
+const selectWithUsernames = "test_table.*, creator.username AS created_by_username, updater.username AS updated_by_username"
 
 type repository struct {
 	db model.Database
@@ -29,7 +30,7 @@ func (r *repository) Create(ctx context.Context, data entity.TestTable) (entity.
 		return entity.TestTable{}, err
 	}
 
-	return data, nil
+	return r.FindByID(ctx, data.TestID)
 }
 
 func (r *repository) FindAll(ctx context.Context, option model.TestDBFindAllOption) ([]entity.TestTable, int64, error) {
@@ -38,19 +39,22 @@ func (r *repository) FindAll(ctx context.Context, option model.TestDBFindAllOpti
 	}
 
 	query := r.db.WithContext(ctx).Model(&entity.TestTable{}).Where("test_table.is_active = ?", true)
-	query = applyOwnerScope(query, option.UserID, option.Role)
+	if option.CreatedBy != "" {
+		query = query.Where("test_table.created_by = ?", option.CreatedBy)
+	}
 
+	// Count on a fresh session so it does not leak into the list query below.
 	var total int64
-	if err := query.Count(&total).Error; err != nil {
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
+	// Qualify the sort column: the joined users table also has created_at and
+	// updated_at. OrderBy and OrderDir come from a whitelist in the usecase.
+	order := "test_table." + option.OrderBy + " " + option.OrderDir + ", test_table." + constant.ColumnTestID + " asc"
+
 	var rows []entity.TestTable
-	order := fmt.Sprintf("%s %s", option.OrderBy, option.OrderDir)
-	if err := query.
-		Select("test_table.*, creator.username AS created_by_username, updater.username AS updated_by_username").
-		Joins("LEFT JOIN public.users AS creator ON creator.user_id = test_table.created_by").
-		Joins("LEFT JOIN public.users AS updater ON updater.user_id = test_table.updated_by").
+	if err := withUsernames(query).
 		Order(order).
 		Limit(option.Limit).
 		Offset(option.Offset).
@@ -61,7 +65,7 @@ func (r *repository) FindAll(ctx context.Context, option model.TestDBFindAllOpti
 	return rows, total, nil
 }
 
-func (r *repository) FindByID(ctx context.Context, id string, userID string, role string) (entity.TestTable, error) {
+func (r *repository) FindByID(ctx context.Context, id string) (entity.TestTable, error) {
 	if r.db == nil {
 		return entity.TestTable{}, errors.New(constant.MessageDatabaseNotConfigured)
 	}
@@ -69,33 +73,27 @@ func (r *repository) FindByID(ctx context.Context, id string, userID string, rol
 	var row entity.TestTable
 	query := r.db.WithContext(ctx).
 		Model(&entity.TestTable{}).
-		Select("test_table.*, creator.username AS created_by_username, updater.username AS updated_by_username").
-		Joins("LEFT JOIN public.users AS creator ON creator.user_id = test_table.created_by").
-		Joins("LEFT JOIN public.users AS updater ON updater.user_id = test_table.updated_by").
 		Where("test_table."+constant.ColumnTestID+" = ? AND test_table.is_active = ?", id, true)
-	query = applyOwnerScope(query, userID, role)
-	if err := query.First(&row).Error; err != nil {
+	if err := withUsernames(query).First(&row).Error; err != nil {
 		return entity.TestTable{}, err
 	}
 
 	return row, nil
 }
 
-func (r *repository) Update(ctx context.Context, data entity.TestTable, userID string, role string) (entity.TestTable, error) {
+func (r *repository) Update(ctx context.Context, id string, descTest string, updatedBy *string) (entity.TestTable, error) {
 	if r.db == nil {
 		return entity.TestTable{}, errors.New(constant.MessageDatabaseNotConfigured)
 	}
 
-	now := time.Now()
-	query := r.db.WithContext(ctx).
+	result := r.db.WithContext(ctx).
 		Model(&entity.TestTable{}).
-		Where(constant.ColumnTestID+" = ? AND is_active = ?", data.TestID, true)
-	query = applyOwnerScope(query, userID, role)
-	result := query.Updates(map[string]interface{}{
-		constant.ColumnDescTest: data.DescTest,
-		"updated_by":            userID,
-		"updated_at":            now,
-	})
+		Where(constant.ColumnTestID+" = ? AND is_active = ?", id, true).
+		Updates(map[string]interface{}{
+			constant.ColumnDescTest: descTest,
+			"updated_by":            updatedBy,
+			"updated_at":            time.Now(),
+		})
 	if result.Error != nil {
 		return entity.TestTable{}, result.Error
 	}
@@ -103,24 +101,22 @@ func (r *repository) Update(ctx context.Context, data entity.TestTable, userID s
 		return entity.TestTable{}, gorm.ErrRecordNotFound
 	}
 
-	return r.FindByID(ctx, data.TestID, userID, role)
+	return r.FindByID(ctx, id)
 }
 
-func (r *repository) Delete(ctx context.Context, id string, userID string, role string) error {
+func (r *repository) SoftDelete(ctx context.Context, id string, deletedBy string) error {
 	if r.db == nil {
 		return errors.New(constant.MessageDatabaseNotConfigured)
 	}
 
-	now := time.Now()
-	query := r.db.WithContext(ctx).
+	result := r.db.WithContext(ctx).
 		Model(&entity.TestTable{}).
-		Where(constant.ColumnTestID+" = ? AND is_active = ?", id, true)
-	query = applyOwnerScope(query, userID, role)
-	result := query.Updates(map[string]interface{}{
-		"is_active":  false,
-		"updated_by": userID,
-		"updated_at": now,
-	})
+		Where(constant.ColumnTestID+" = ? AND is_active = ?", id, true).
+		Updates(map[string]interface{}{
+			"is_active":  false,
+			"updated_by": deletedBy,
+			"updated_at": time.Now(),
+		})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -131,10 +127,9 @@ func (r *repository) Delete(ctx context.Context, id string, userID string, role 
 	return nil
 }
 
-func applyOwnerScope(query *gorm.DB, userID string, role string) *gorm.DB {
-	if role == constant.RoleAdmin {
-		return query
-	}
-
-	return query.Where("test_table.created_by = ?", userID)
+func withUsernames(query *gorm.DB) *gorm.DB {
+	return query.
+		Select(selectWithUsernames).
+		Joins("LEFT JOIN " + constant.TableUsers + " AS creator ON creator.user_id = test_table.created_by").
+		Joins("LEFT JOIN " + constant.TableUsers + " AS updater ON updater.user_id = test_table.updated_by")
 }

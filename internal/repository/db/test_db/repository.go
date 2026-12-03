@@ -10,7 +10,9 @@ import (
 type Repository interface {
 	Create(ctx context.Context, data entity.TestTable) (entity.TestTable, error)
 	FindAll(ctx context.Context, option model.TestDBFindAllOption) ([]entity.TestTable, int64, error)
-	FindByID(ctx context.Context, id string, userID string, role string) (entity.TestTable, error)
-	Update(ctx context.Context, data entity.TestTable, userID string, role string) (entity.TestTable, error)
-	Delete(ctx context.Context, id string, userID string, role string) error
+	FindByID(ctx context.Context, id string) (entity.TestTable, error)
+	// Update changes the description. A nil updatedBy records a guest.
+	Update(ctx context.Context, id string, descTest string, updatedBy *string) (entity.TestTable, error)
+	// SoftDelete hides the row; it stays in the table.
+	SoftDelete(ctx context.Context, id string, deletedBy string) error
 }

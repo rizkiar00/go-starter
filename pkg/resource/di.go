@@ -7,9 +7,5 @@ func Register(container *dig.Container) error {
 		return err
 	}
 
-	if err := container.Provide(NewDatabase); err != nil {
-		return err
-	}
-
-	return container.Provide(NewRedis)
+	return container.Provide(NewDatabase)
 }

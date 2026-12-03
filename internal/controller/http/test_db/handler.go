@@ -11,7 +11,6 @@ import (
 	"github.com/rizkiar00/go-starter/pkg/constant"
 	"github.com/rizkiar00/go-starter/pkg/customerror"
 	httpresponse "github.com/rizkiar00/go-starter/pkg/response"
-	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 type Controller struct {
@@ -28,12 +27,7 @@ func (c *Controller) Create(ctx echo.Context) error {
 		return httpresponse.Error(ctx, http.StatusBadRequest, constant.CodeBadRequest, constant.MessageInvalidRequestBody)
 	}
 
-	claims, err := getClaims(ctx)
-	if err != nil {
-		return err
-	}
-
-	response, err := c.uc.Create(ctx.Request().Context(), claims, request)
+	response, err := c.uc.Create(ctx.Request().Context(), actor(ctx), request)
 	if err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
@@ -42,17 +36,12 @@ func (c *Controller) Create(ctx echo.Context) error {
 }
 
 func (c *Controller) FindAll(ctx echo.Context) error {
-	claims, err := getClaims(ctx)
-	if err != nil {
-		return err
-	}
-
 	request, err := parseListRequest(ctx)
 	if err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
 
-	response, err := c.uc.FindAll(ctx.Request().Context(), claims, request)
+	response, err := c.uc.FindAll(ctx.Request().Context(), actor(ctx), request)
 	if err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
@@ -61,12 +50,7 @@ func (c *Controller) FindAll(ctx echo.Context) error {
 }
 
 func (c *Controller) FindByID(ctx echo.Context) error {
-	claims, err := getClaims(ctx)
-	if err != nil {
-		return err
-	}
-
-	response, err := c.uc.FindByID(ctx.Request().Context(), claims, ctx.Param("test_id"))
+	response, err := c.uc.FindByID(ctx.Request().Context(), actor(ctx), ctx.Param("test_id"))
 	if err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
@@ -75,17 +59,12 @@ func (c *Controller) FindByID(ctx echo.Context) error {
 }
 
 func (c *Controller) Update(ctx echo.Context) error {
-	claims, err := getClaims(ctx)
-	if err != nil {
-		return err
-	}
-
 	var request model.UpdateTestDBRequest
 	if err := ctx.Bind(&request); err != nil {
 		return httpresponse.Error(ctx, http.StatusBadRequest, constant.CodeBadRequest, constant.MessageInvalidRequestBody)
 	}
 
-	response, err := c.uc.Update(ctx.Request().Context(), claims, ctx.Param("test_id"), request)
+	response, err := c.uc.Update(ctx.Request().Context(), actor(ctx), ctx.Param("test_id"), request)
 	if err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
@@ -94,36 +73,45 @@ func (c *Controller) Update(ctx echo.Context) error {
 }
 
 func (c *Controller) Delete(ctx echo.Context) error {
-	claims, err := getClaims(ctx)
-	if err != nil {
-		return err
-	}
-
-	if err := c.uc.Delete(ctx.Request().Context(), claims, ctx.Param("test_id")); err != nil {
+	if err := c.uc.Delete(ctx.Request().Context(), actor(ctx), ctx.Param("test_id")); err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
 
 	return httpresponse.JSON(ctx, http.StatusOK, constant.CodeSuccess, constant.MessageDeleted, nil)
 }
 
-func getClaims(ctx echo.Context) (token.Claims, error) {
-	claims, ok := ctx.Get(middleware.UserClaimsKey).(token.Claims)
-	if !ok {
-		return token.Claims{}, httpresponse.Error(ctx, http.StatusUnauthorized, constant.CodeUnauthorized, constant.MessageUnauthorized)
+// actor is the signed-in user when the auth middleware found valid
+// credentials, otherwise a guest identified by client IP.
+func actor(ctx echo.Context) model.Actor {
+	if claims, ok := middleware.GetClaims(ctx); ok {
+		return model.Actor{
+			UserID:   claims.UserID,
+			Username: claims.Username,
+			Role:     claims.Role,
+			IP:       ctx.RealIP(),
+		}
 	}
 
-	return claims, nil
+	return model.Actor{IP: ctx.RealIP()}
 }
 
 func parseListRequest(ctx echo.Context) (model.TestDBListRequest, error) {
-	page, err := parseIntQuery(ctx, "page", 1)
+	page, err := parseIntQuery(ctx, "page", constant.DefaultPage)
 	if err != nil {
 		return model.TestDBListRequest{}, err
 	}
 
-	limit, err := parseIntQuery(ctx, "limit", 10)
+	limit, err := parseIntQuery(ctx, "limit", constant.DefaultLimit)
 	if err != nil {
 		return model.TestDBListRequest{}, err
+	}
+
+	mine := false
+	if value := ctx.QueryParam("mine"); value != "" {
+		mine, err = strconv.ParseBool(value)
+		if err != nil {
+			return model.TestDBListRequest{}, customerror.BadRequest("mine must be true or false")
+		}
 	}
 
 	return model.TestDBListRequest{
@@ -131,6 +119,7 @@ func parseListRequest(ctx echo.Context) (model.TestDBListRequest, error) {
 		Limit:    limit,
 		OrderBy:  ctx.QueryParam("order_by"),
 		OrderDir: ctx.QueryParam("order_dir"),
+		Mine:     mine,
 	}, nil
 }
 

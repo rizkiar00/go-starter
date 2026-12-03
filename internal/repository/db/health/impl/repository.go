@@ -9,15 +9,11 @@ import (
 )
 
 type repository struct {
-	db    model.Database
-	redis model.Redis
+	db model.Database
 }
 
-func New(db model.Database, redis model.Redis) *repository {
-	return &repository{
-		db:    db,
-		redis: redis,
-	}
+func New(db model.Database) *repository {
+	return &repository{db: db}
 }
 
 func (r *repository) Check(ctx context.Context) error {
@@ -35,16 +31,4 @@ func (r *repository) Check(ctx context.Context) error {
 	}
 
 	return sqlDB.PingContext(ctx)
-}
-
-func (r *repository) CheckRedis(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	if r.redis == nil {
-		return errors.New(constant.MessageRedisNotConfigured)
-	}
-
-	return r.redis.Ping(ctx).Err()
 }

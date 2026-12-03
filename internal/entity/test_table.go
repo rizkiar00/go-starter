@@ -8,7 +8,7 @@ import (
 
 type TestTable struct {
 	TestID    string     `gorm:"column:test_id;primaryKey;type:uuid"`
-	DescTest  *string    `gorm:"column:desc_test"`
+	DescTest  string     `gorm:"column:desc_test"`
 	IsActive  bool       `gorm:"column:is_active"`
 	CreatedBy *string    `gorm:"column:created_by;type:uuid"`
 	CreatedAt time.Time  `gorm:"column:created_at"`

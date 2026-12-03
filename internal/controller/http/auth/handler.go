@@ -101,7 +101,7 @@ func (c *Controller) Login(ctx echo.Context) error {
 
 	// Browsers use the HttpOnly cookie. The token stays in the body for API
 	// clients such as Swagger UI, which send it as a Bearer header.
-	ctx.SetCookie(c.accessTokenCookie(response.AccessToken, response.ExpiresIn))
+	ctx.SetCookie(middleware.SessionCookie(c.cfg.Auth, response.AccessToken, response.ExpiresIn))
 
 	return httpresponse.JSON(ctx, http.StatusOK, constant.CodeSuccess, constant.MessageSuccess, response)
 }
@@ -129,20 +129,7 @@ func (c *Controller) Logout(ctx echo.Context) error {
 	if err := c.uc.Logout(ctx.Request().Context(), claims); err != nil {
 		return httpresponse.CustomError(ctx, err)
 	}
-	ctx.SetCookie(c.accessTokenCookie("", -1))
+	ctx.SetCookie(middleware.SessionCookie(c.cfg.Auth, "", -1))
 
 	return httpresponse.JSON(ctx, http.StatusOK, constant.CodeSuccess, constant.MessageSuccess, nil)
-}
-
-// accessTokenCookie builds the session cookie. A negative maxAge deletes it.
-func (c *Controller) accessTokenCookie(value string, maxAge int) *http.Cookie {
-	return &http.Cookie{
-		Name:     c.cfg.Auth.AccessTokenCookieName(),
-		Value:    value,
-		Path:     "/",
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		Secure:   c.cfg.Auth.CookieSecure,
-		SameSite: http.SameSiteStrictMode,
-	}
 }

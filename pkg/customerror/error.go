@@ -48,6 +48,10 @@ func Unauthorized(message string) *Error {
 	return New(constant.CodeUnauthorized, message, http.StatusUnauthorized)
 }
 
+func Forbidden(message string) *Error {
+	return New(constant.CodeForbidden, message, http.StatusForbidden)
+}
+
 func NotFound(message string) *Error {
 	return New(constant.CodeNotFound, message, http.StatusNotFound)
 }

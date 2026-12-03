@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rizkiar00/go-starter/internal/entity"
 	"github.com/rizkiar00/go-starter/internal/model"
+	usageRepo "github.com/rizkiar00/go-starter/internal/repository/db/usage"
 	userRepo "github.com/rizkiar00/go-starter/internal/repository/db/user"
 	emailRepo "github.com/rizkiar00/go-starter/internal/repository/email"
 	"github.com/rizkiar00/go-starter/pkg/config"
@@ -37,13 +38,6 @@ const (
 // failed login takes about as long whether or not the account exists.
 var dummyPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("go-starter-timing-equalizer"), bcrypt.DefaultCost)
 
-// LoginAttemptLimiter tracks failed logins per username.
-type LoginAttemptLimiter interface {
-	Blocked(ctx context.Context, key string) bool
-	RecordFailure(ctx context.Context, key string)
-	Reset(ctx context.Context, key string)
-}
-
 type usecase struct {
 	cfg           config.Config
 	repo          userRepo.Repository
@@ -51,9 +45,10 @@ type usecase struct {
 	tokenService  *token.Service
 	blacklist     *token.Blacklist
 	loginAttempts LoginAttemptLimiter
+	usage         usageRepo.Repository
 }
 
-func New(cfg config.Config, repo userRepo.Repository, emailRepo emailRepo.Repository, tokenService *token.Service, blacklist *token.Blacklist, loginAttempts LoginAttemptLimiter) *usecase {
+func New(cfg config.Config, repo userRepo.Repository, emailRepo emailRepo.Repository, tokenService *token.Service, blacklist *token.Blacklist, loginAttempts LoginAttemptLimiter, usage usageRepo.Repository) *usecase {
 	return &usecase{
 		cfg:           cfg,
 		repo:          repo,
@@ -61,6 +56,7 @@ func New(cfg config.Config, repo userRepo.Repository, emailRepo emailRepo.Reposi
 		tokenService:  tokenService,
 		blacklist:     blacklist,
 		loginAttempts: loginAttempts,
+		usage:         usage,
 	}
 }
 
@@ -70,6 +66,9 @@ func (u *usecase) Register(ctx context.Context, request model.RegisterRequest) (
 	request.Email = strings.ToLower(strings.TrimSpace(request.Email))
 	if request.FullName == "" || request.Username == "" || request.Email == "" || len(request.Password) < 8 {
 		return model.AuthUserResponse{}, customerror.BadRequest(constant.MessageInvalidRegisterCredential)
+	}
+	if err := u.ensureEmailCapacity(ctx); err != nil {
+		return model.AuthUserResponse{}, err
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(request.Password), bcrypt.DefaultCost)
@@ -121,6 +120,10 @@ func (u *usecase) Register(ctx context.Context, request model.RegisterRequest) (
 			return model.AuthUserResponse{}, err
 		}
 
+		if err := u.reserveEmail(ctx); err != nil {
+			return model.AuthUserResponse{}, err
+		}
+
 		user.UserID = existingByEmail.UserID
 		verification.UserID = existingByEmail.UserID
 		row, updateErr := u.repo.UpdatePendingRegistration(ctx, existingByEmail.UserID, user, verification)
@@ -144,6 +147,10 @@ func (u *usecase) Register(ctx context.Context, request model.RegisterRequest) (
 		}
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.AuthUserResponse{}, err
+	}
+
+	if err := u.reserveEmail(ctx); err != nil {
 		return model.AuthUserResponse{}, err
 	}
 
@@ -200,6 +207,9 @@ func (u *usecase) ResendVerification(ctx context.Context, request model.ResendVe
 	if request.Email == "" {
 		return customerror.BadRequest(constant.MessageInvalidVerificationCode)
 	}
+	if err := u.ensureEmailCapacity(ctx); err != nil {
+		return err
+	}
 
 	row, err := u.repo.FindByEmail(ctx, request.Email)
 	if err != nil {
@@ -228,6 +238,9 @@ func (u *usecase) ResendVerification(ctx context.Context, request model.ResendVe
 		ExpiresAt:      now.Add(verificationCodeTTL),
 		CreatedAt:      now,
 	}
+	if err := u.reserveEmail(ctx); err != nil {
+		return err
+	}
 	if _, err := u.repo.UpdatePendingRegistration(ctx, row.UserID, row, verification); err != nil {
 		return err
 	}
@@ -239,6 +252,9 @@ func (u *usecase) ForgotPassword(ctx context.Context, request model.ForgotPasswo
 	request.Email = strings.ToLower(strings.TrimSpace(request.Email))
 	if request.Email == "" {
 		return nil
+	}
+	if err := u.ensureEmailCapacity(ctx); err != nil {
+		return err
 	}
 
 	row, err := u.repo.FindByEmail(ctx, request.Email)
@@ -268,6 +284,9 @@ func (u *usecase) ForgotPassword(ctx context.Context, request model.ForgotPasswo
 		CodeHash:  u.hashPasswordResetCode(row.Email, code),
 		ExpiresAt: now.Add(passwordResetCodeTTL),
 		CreatedAt: now,
+	}
+	if err := u.reserveEmail(ctx); err != nil {
+		return err
 	}
 	if err := u.repo.CreatePasswordReset(ctx, reset); err != nil {
 		return err

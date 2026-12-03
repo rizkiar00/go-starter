@@ -4,46 +4,60 @@ import (
 	"context"
 	"math"
 	"strings"
-	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rizkiar00/go-starter/internal/entity"
 	"github.com/rizkiar00/go-starter/internal/model"
 	testDBRepo "github.com/rizkiar00/go-starter/internal/repository/db/test_db"
+	usageRepo "github.com/rizkiar00/go-starter/internal/repository/db/usage"
+	"github.com/rizkiar00/go-starter/internal/usecase/maintenance"
+	"github.com/rizkiar00/go-starter/pkg/config"
 	"github.com/rizkiar00/go-starter/pkg/constant"
 	"github.com/rizkiar00/go-starter/pkg/customerror"
-	"github.com/rizkiar00/go-starter/pkg/token"
 )
 
 type usecase struct {
-	repo testDBRepo.Repository
+	cfg     config.Config
+	repo    testDBRepo.Repository
+	quota   *writeQuota
+	cleanup maintenance.Usecase
 }
 
-func New(repo testDBRepo.Repository) *usecase {
-	return &usecase{repo: repo}
+func New(cfg config.Config, repo testDBRepo.Repository, usage usageRepo.Repository, cleanup maintenance.Usecase) *usecase {
+	return &usecase{
+		cfg:     cfg,
+		repo:    repo,
+		quota:   newWriteQuota(cfg, usage),
+		cleanup: cleanup,
+	}
 }
 
-func (u *usecase) Create(ctx context.Context, claims token.Claims, request model.CreateTestDBRequest) (model.TestDBResponse, error) {
-	now := time.Now()
+func (u *usecase) Create(ctx context.Context, actor model.Actor, request model.CreateTestDBRequest) (model.TestDBResponse, error) {
+	descTest, err := validateDescTest(request.DescTest)
+	if err != nil {
+		return model.TestDBResponse{}, err
+	}
+	if err := u.quota.Reserve(ctx, actor); err != nil {
+		return model.TestDBResponse{}, err
+	}
+
 	row, err := u.repo.Create(ctx, entity.TestTable{
 		TestID:    uuid.NewString(),
-		DescTest:  request.DescTest,
+		DescTest:  descTest,
 		IsActive:  true,
-		CreatedBy: stringPointer(claims.UserID),
-		CreatedAt: now,
-		UpdatedBy: stringPointer(claims.UserID),
-		UpdatedAt: &now,
+		CreatedBy: actorID(actor),
+		CreatedAt: nowFunc(),
 	})
 	if err != nil {
 		return model.TestDBResponse{}, err
 	}
-	row.CreatedByUsername = stringPointer(claims.Username)
-	row.UpdatedByUsername = stringPointer(claims.Username)
+	u.cleanup.RunDailyCleanupIfDue(ctx)
 
-	return toResponse(row), nil
+	return toResponse(row, actor), nil
 }
 
-func (u *usecase) FindAll(ctx context.Context, claims token.Claims, request model.TestDBListRequest) (model.TestDBListResponse, error) {
+func (u *usecase) FindAll(ctx context.Context, actor model.Actor, request model.TestDBListRequest) (model.TestDBListResponse, error) {
 	request = normalizeListRequest(request)
 	orderBy, err := normalizeOrderBy(request.OrderBy)
 	if err != nil {
@@ -55,21 +69,27 @@ func (u *usecase) FindAll(ctx context.Context, claims token.Claims, request mode
 		return model.TestDBListResponse{}, err
 	}
 
-	rows, total, err := u.repo.FindAll(ctx, model.TestDBFindAllOption{
+	option := model.TestDBFindAllOption{
 		Limit:    request.Limit,
 		Offset:   (request.Page - 1) * request.Limit,
 		OrderBy:  orderBy,
 		OrderDir: orderDir,
-		UserID:   claims.UserID,
-		Role:     claims.Role,
-	})
+	}
+	if request.Mine {
+		if actor.IsGuest() {
+			return model.TestDBListResponse{}, customerror.Unauthorized(constant.MessageMineRequiresLogin)
+		}
+		option.CreatedBy = actor.UserID
+	}
+
+	rows, total, err := u.repo.FindAll(ctx, option)
 	if err != nil {
 		return model.TestDBListResponse{}, err
 	}
 
 	responses := make([]model.TestDBResponse, 0, len(rows))
 	for _, row := range rows {
-		responses = append(responses, toResponse(row))
+		responses = append(responses, toResponse(row, actor))
 	}
 
 	return model.TestDBListResponse{
@@ -85,32 +105,103 @@ func (u *usecase) FindAll(ctx context.Context, claims token.Claims, request mode
 	}, nil
 }
 
-func (u *usecase) FindByID(ctx context.Context, claims token.Claims, id string) (model.TestDBResponse, error) {
-	row, err := u.repo.FindByID(ctx, id, claims.UserID, claims.Role)
+func (u *usecase) FindByID(ctx context.Context, actor model.Actor, id string) (model.TestDBResponse, error) {
+	row, err := u.repo.FindByID(ctx, id)
 	if err != nil {
 		return model.TestDBResponse{}, err
 	}
 
-	return toResponse(row), nil
+	return toResponse(row, actor), nil
 }
 
-func (u *usecase) Update(ctx context.Context, claims token.Claims, id string, request model.UpdateTestDBRequest) (model.TestDBResponse, error) {
-	row, err := u.repo.Update(ctx, entity.TestTable{
-		TestID:   id,
-		DescTest: request.DescTest,
-	}, claims.UserID, claims.Role)
+func (u *usecase) Update(ctx context.Context, actor model.Actor, id string, request model.UpdateTestDBRequest) (model.TestDBResponse, error) {
+	descTest, err := validateDescTest(request.DescTest)
 	if err != nil {
 		return model.TestDBResponse{}, err
 	}
+	// Check the row exists first, so a typo in the ID does not use up quota.
+	if _, err := u.repo.FindByID(ctx, id); err != nil {
+		return model.TestDBResponse{}, err
+	}
+	if err := u.quota.Reserve(ctx, actor); err != nil {
+		return model.TestDBResponse{}, err
+	}
 
-	return toResponse(row), nil
+	row, err := u.repo.Update(ctx, id, descTest, actorID(actor))
+	if err != nil {
+		return model.TestDBResponse{}, err
+	}
+	u.cleanup.RunDailyCleanupIfDue(ctx)
+
+	return toResponse(row, actor), nil
 }
 
-func (u *usecase) Delete(ctx context.Context, claims token.Claims, id string) error {
-	return u.repo.Delete(ctx, id, claims.UserID, claims.Role)
+func (u *usecase) Delete(ctx context.Context, actor model.Actor, id string) error {
+	if actor.IsGuest() {
+		return customerror.Unauthorized(constant.MessageUnauthorized)
+	}
+
+	row, err := u.repo.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !canDelete(row, actor) {
+		return customerror.Forbidden(constant.MessageDeleteOwnDataOnly)
+	}
+	if err := u.quota.Reserve(ctx, actor); err != nil {
+		return err
+	}
+
+	if err := u.repo.SoftDelete(ctx, id, actor.UserID); err != nil {
+		return err
+	}
+	u.cleanup.RunDailyCleanupIfDue(ctx)
+
+	return nil
 }
 
-func toResponse(row entity.TestTable) model.TestDBResponse {
+// validateDescTest trims the value and enforces the column rules: required
+// and at most MaxDescTestLength characters (not bytes).
+func validateDescTest(value *string) (string, error) {
+	if value == nil {
+		return "", customerror.BadRequest(constant.MessageDescTestRequired)
+	}
+
+	descTest := strings.TrimSpace(*value)
+	if descTest == "" {
+		return "", customerror.BadRequest(constant.MessageDescTestRequired)
+	}
+	if utf8.RuneCountInString(descTest) > constant.MaxDescTestLength {
+		return "", customerror.BadRequest(constant.MessageDescTestTooLong)
+	}
+
+	return descTest, nil
+}
+
+// canDelete: admins may delete any row, users only rows they created, guests none.
+func canDelete(row entity.TestTable, actor model.Actor) bool {
+	if actor.IsGuest() {
+		return false
+	}
+	if actor.IsAdmin() {
+		return true
+	}
+
+	return row.CreatedBy != nil && *row.CreatedBy == actor.UserID
+}
+
+// actorID is the value stored in created_by / updated_by: the user ID, or
+// NULL for guests.
+func actorID(actor model.Actor) *string {
+	if actor.IsGuest() {
+		return nil
+	}
+
+	id := actor.UserID
+	return &id
+}
+
+func toResponse(row entity.TestTable, actor model.Actor) model.TestDBResponse {
 	return model.TestDBResponse{
 		TestID:    row.TestID,
 		DescTest:  row.DescTest,
@@ -118,11 +209,8 @@ func toResponse(row entity.TestTable) model.TestDBResponse {
 		CreatedAt: row.CreatedAt,
 		UpdatedBy: row.UpdatedByUsername,
 		UpdatedAt: row.UpdatedAt,
+		CanDelete: canDelete(row, actor),
 	}
-}
-
-func stringPointer(value string) *string {
-	return &value
 }
 
 func normalizeListRequest(request model.TestDBListRequest) model.TestDBListRequest {
@@ -136,10 +224,10 @@ func normalizeListRequest(request model.TestDBListRequest) model.TestDBListReque
 		request.Limit = constant.MaxLimit
 	}
 	if request.OrderBy == "" {
-		request.OrderBy = constant.OrderByTestID
+		request.OrderBy = constant.OrderByCreatedAt
 	}
 	if request.OrderDir == "" {
-		request.OrderDir = constant.OrderDirAsc
+		request.OrderDir = constant.OrderDirDesc
 	}
 
 	return request
@@ -147,14 +235,8 @@ func normalizeListRequest(request model.TestDBListRequest) model.TestDBListReque
 
 func normalizeOrderBy(orderBy string) (string, error) {
 	switch orderBy {
-	case constant.OrderByTestID:
-		return constant.OrderByTestID, nil
-	case constant.OrderByDescTest:
-		return constant.OrderByDescTest, nil
-	case constant.OrderByCreatedAt:
-		return constant.OrderByCreatedAt, nil
-	case constant.OrderByUpdatedAt:
-		return constant.OrderByUpdatedAt, nil
+	case constant.OrderByTestID, constant.OrderByDescTest, constant.OrderByCreatedAt, constant.OrderByUpdatedAt:
+		return orderBy, nil
 	default:
 		return "", customerror.BadRequest(constant.MessageInvalidOrderBy)
 	}

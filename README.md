@@ -1,6 +1,6 @@
 # Go Starter API
 
-A Go backend playground built to practice a lightweight version of a work-style backend architecture. The project uses Echo, a simple Clean Architecture layout, PostgreSQL through GORM, JWT authentication, Swagger UI, and a private CRUD example for `test_table`.
+A Go backend playground built to practice a lightweight version of a work-style backend architecture. The project uses Echo, a simple Clean Architecture layout, PostgreSQL through GORM, JWT authentication, Swagger UI, and a public CRUD demo for `test_table` that anyone can try without an account, protected by database-backed change quotas.
 
 ## Live Deployment
 
@@ -42,12 +42,12 @@ The deployed database uses PostgreSQL on Neon Free Tier. The production deployme
   - `POST /auth/login`
   - `POST /auth/logout` private
   - `GET /auth/me` private
-- Private `test_db` CRUD:
-  - `POST /test_db`
-  - `GET /test_db`
-  - `GET /test_db/{test_id}`
-  - `PUT /test_db/{test_id}`
-  - `DELETE /test_db/{test_id}`
+- Public `test_db` CRUD demo (see [Public Test DB](#public-test-db)):
+  - `GET /test_db` guests and users
+  - `GET /test_db/{test_id}` guests and users
+  - `POST /test_db` guests and users
+  - `PUT /test_db/{test_id}` guests and users
+  - `DELETE /test_db/{test_id}` signed-in users, own rows only (admins: any row)
 - Action based access management:
   - `GET /actions`
   - `POST /roles`
@@ -95,7 +95,7 @@ cp .env.example .env
 ```
 
 The complete environment variable template is maintained in `.env.example`.
-Do not commit real secret values such as `DATABASE_URL`, `JWT_SECRET`, `RESEND_API_KEY`, database passwords, or Redis passwords.
+Do not commit real secret values such as `DATABASE_URL`, `JWT_SECRET`, `RESEND_API_KEY`, or database passwords.
 
 When `APP_ENV=production`, the server refuses to start unless `JWT_SECRET` is set to a real value of at least 32 characters (the example placeholders are rejected). Generate one with:
 
@@ -113,9 +113,12 @@ Example hosted PostgreSQL format:
 DATABASE_URL=postgresql://user:password@host/database?sslmode=require
 ```
 
-Redis is optional. Keep `REDIS_ENABLED=false` when Redis is not needed. Set `REDIS_ENABLED=true` to include Redis in the readiness check.
+Email is used for registration verification and password reset. `EMAIL_PROVIDER` chooses how:
 
-Email is used for registration verification. The default provider is Resend. Keep `RESEND_API_KEY` out of git and configure it through local `.env`, Docker env, Cloud Run environment variables, or Secret Manager.
+- `resend` sends real email through Resend. Required when `APP_ENV=production`, together with `EMAIL_FROM` and `RESEND_API_KEY`. Keep the key out of git.
+- `log` sends nothing and writes the code to the server log, so you can register and reset passwords locally without an email account. The server refuses to start with `log` when `APP_ENV=production`.
+
+The server also refuses to start in production when `APP_TIMEZONE` is not a valid timezone or any quota setting is zero or negative.
 
 ## Database Setup
 
@@ -263,7 +266,7 @@ Create Docker env file:
 cp .env.docker.example .env.docker
 ```
 
-Build and start the API with PostgreSQL and Redis:
+Build and start the API with PostgreSQL:
 
 ```bash
 docker compose up --build app
@@ -291,10 +294,8 @@ The Compose setup uses:
 
 - API container on internal port `8080`, exposed locally as `8081`.
 - PostgreSQL service hostname `postgres`.
-- Redis service hostname `redis`.
-- Redis AOF persistence enabled for local Docker data.
 
-For Cloud Run or other GCP container platforms, set the app to listen on `0.0.0.0` and use environment variables for PostgreSQL, Redis, and JWT secrets. The app supports the platform-provided `PORT` variable when `APP_PORT` is not set.
+For Cloud Run or other GCP container platforms, set the app to listen on `0.0.0.0` and use environment variables for PostgreSQL and JWT secrets. The app supports the platform-provided `PORT` variable when `APP_PORT` is not set.
 
 ## Swagger
 
@@ -338,6 +339,14 @@ The server applies these request guards:
 - Body limit: `HTTP_BODY_LIMIT`, default `1M`.
 - Request timeout: `HTTP_TIMEOUT_SECONDS`, default `30` seconds.
 
+- Daily email budget: at most `EMAIL_DAILY_LIMIT` (default `50`) verification and reset emails per day across all users, so bots cannot run up the email bill. When it is spent, those endpoints return `429` until midnight `APP_TIMEZONE`.
+- Test DB change quotas: see [Public Test DB](#public-test-db).
+
+The general and auth rate limits are kept in process memory on purpose: they run on every request, and
+storing them in the database would keep a serverless database (Neon) awake for every request, including
+rejected ones. Every other limit is stored in PostgreSQL, so it is shared by all instances and survives
+restarts.
+
 When the rate limit is exceeded, the API returns `429 Too Many Requests`.
 When the request body is too large, the API returns `413 Payload Too Large`.
 
@@ -359,6 +368,51 @@ For the Cloud Run deployment:
 - Set `HTTP_TRUSTED_PROXY_HOPS=1` so people calling the API directly (for example from Swagger) are limited by
   the address Google's front end appended. Check the `remote_ip` field in the request logs after deploying
   and adjust if it shows a Google address instead of the caller's.
+
+## Public Test DB
+
+`test_table` is a public demo: anyone can try the API without an account.
+
+| | Read | Create | Edit | Delete |
+| --- | --- | --- | --- | --- |
+| Guest | all rows | yes | any row | no |
+| Signed-in user | all rows | yes | any row | own rows only |
+| Admin | all rows | yes | any row | any row |
+
+- `desc_test` is required, trimmed, and at most 255 characters. The database enforces the same rule
+  (`varchar(255)`, `NOT NULL`, not blank).
+- `created_by` / `updated_by` return usernames, or `null` for guests.
+- Each row in a list carries `can_delete`, so clients can show the delete button only where it works.
+- `GET /test_db?mine=true` lists only the signed-in caller's rows.
+- Delete is a soft delete: the row gets `is_active = false` and is hidden.
+
+### Change quotas
+
+Every create, edit and delete counts as one change. Admins are neither limited nor counted.
+
+| Setting | Default | Scope |
+| --- | --- | --- |
+| `TEST_DB_GUEST_HOURLY_LIMIT` | `10` | per guest IP, rolling hour (IPv6 grouped by /64) |
+| `TEST_DB_USER_HOURLY_LIMIT` | `50` | per signed-in account, rolling hour |
+| `TEST_DB_GUEST_DAILY_LIMIT` | `200` | all guests together, per day |
+| `TEST_DB_DAILY_LIMIT` | `500` | everyone except admins, per day |
+
+A day starts at midnight in `APP_TIMEZONE` (default `Asia/Jakarta`). When a guest limit is reached the API
+answers `429` with code `ERR_GUEST_LIMIT`, so the frontend can offer sign-in; other limits answer `429` with
+`ERR_TOO_MANY_REQUESTS`. Guest IPs are stored only as a keyed hash.
+
+Quotas are counted in the `usage_events` table under a PostgreSQL advisory lock, so parallel requests
+cannot overshoot them.
+
+### Daily cleanup
+
+There is no cron job. Instead, the first Test DB change after 24 hours have passed runs a cleanup
+("lazy cleanup"); the `app_jobs` table makes sure only one request runs it, even across instances. It:
+
+- permanently deletes guest-created rows older than `GUEST_DATA_RETENTION_DAYS` (default `30`). Rows created by
+  signed-in users are never removed by the cleanup;
+- removes `usage_events` older than two days, expired `revoked_tokens`, and verification or reset codes that
+  expired more than a day ago.
 
 ## API Contract
 
@@ -396,32 +450,36 @@ go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen --config files\c
 - `SameSite=Strict` keeps the cookie off cross-site requests, which covers CSRF for this setup. The browser
   app must be served from the same site as the API, which the frontend Nginx `/api` proxy already does.
 - There is no refresh token flow yet.
-- Logout clears the cookie. When Redis is enabled it also stores the current JWT `jti` in a Redis blacklist
-  until the token expires, so a copied token stops working too.
+- Logout clears the cookie and stores the token's `jti` in `revoked_tokens` until it expires, so a copied
+  token stops working too.
+- When a request sends an invalid or logged-out session cookie, the API clears the cookie in its `401`
+  response, so the browser continues as a guest.
 - Swagger UI loads assets from the `swagger-ui-dist` CDN, so opening Swagger UI needs internet access.
-- Redis is wired as an optional app resource and is checked by `/readiness` when `REDIS_ENABLED=true`.
 
-## Redis Usage
+## Deploying To Production
 
-Redis is optional. When `REDIS_ENABLED=false`, the app falls back to local behavior and still works without Redis.
+The production database is changed by hand in the Neon SQL Editor, not with `cmd/migrate`. The files in
+`migrations/db` stay the source of truth for fresh databases (local, Docker, new environments).
 
-Current Redis-backed behavior:
+1. **Database.** In the Neon SQL Editor, paste the contents of the new migration's `.up.sql` file
+   (for this release: `migrations/db/000008_public_test_db.up.sql`) between `BEGIN;` and `COMMIT;` and run
+   it. The statements are safe to run more than once.
+2. **Backend.** Deploy the new image, then update the Cloud Run variables:
 
-- Shared rate limiting across app instances. If Redis is enabled, global and auth rate limit counters are stored in Redis instead of local memory.
-- JWT logout blacklist. `POST /auth/logout` stores the current token `jti` in Redis with TTL until the token expires.
-- Failed login counters per username, shared across app instances.
-- Action access cache. Private endpoint permission checks are cached in Redis for a short time and invalidated when role access or user role assignment changes.
+   | Variable | Value |
+   | --- | --- |
+   | `APP_ENV` | `production` |
+   | `JWT_SECRET` | at least 32 random characters (`openssl rand -base64 48`) |
+   | `EMAIL_PROVIDER` | `resend` |
+   | `EMAIL_FROM`, `RESEND_API_KEY` | your Resend sender and key |
+   | `APP_TIMEZONE` | `Asia/Jakarta` |
+   | `HTTP_TRUSTED_PROXY_HOPS` | `1` |
+   | `HTTP_PROXY_SECRET` | random value shared with the frontend's `BACKEND_PROXY_SECRET` |
+   | quota settings | optional; defaults are listed in [Change quotas](#change-quotas) |
 
-Redis persistence can be enabled at the Redis server level. Common options are:
+   Remove any `REDIS_*` variables; Redis is no longer used.
+3. **Frontend.** Deploy it after the backend.
 
-- RDB snapshot: Redis writes point-in-time snapshots to disk. It is simple and fast, but recent writes can be lost if Redis crashes before the next snapshot.
-- AOF append-only file: Redis appends every write command to disk. It has better durability than RDB, but uses more disk I/O and the AOF file can grow until it is rewritten.
-- RDB + AOF: safer than using only memory, but still adds disk usage and operational work.
-
-Persistence is useful for token blacklist data, but it is usually not required for pure cache data. For this project, losing cached action access or rate limit counters is acceptable. Losing token blacklist data means a logged-out JWT could become usable again until it expires, so keep JWT expiry reasonably short or enable Redis persistence in production.
-
-Good next use cases:
-
-- Cache for master data that is read often but rarely changes.
-- Temporary values such as OTP, reset password tokens, invite tokens, and short-lived verification data.
-- Lightweight queues for non-critical background tasks before introducing a broker such as RabbitMQ.
+Outside the app, two console settings protect the bill: set **maximum instances** on both Cloud Run services
+(1 or 2 is plenty for a demo), and add a **budget alert** in GCP Billing. App-level quotas cap what is
+stored, but Cloud Run still bills for every request that reaches it.

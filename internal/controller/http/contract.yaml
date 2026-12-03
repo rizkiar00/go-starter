@@ -3,7 +3,7 @@ info:
   title: Go Starter API
   description: |
     Go Starter API is a Go backend starter project with a work-style clean architecture: CRUD plus simple user management.
-    It includes Echo routing, PostgreSQL access through GORM, JWT authentication, role/action based access control, Swagger/OpenAPI, email verification, reset password flow, Redis-ready middleware, migrations, and Docker support.
+    It includes Echo routing, PostgreSQL access through GORM, JWT authentication, role/action based access control, Swagger/OpenAPI, email verification, reset password flow, a public demo table with database-backed change quotas, migrations, and Docker support.
 
     Backend API: https://be.rizkistarter.com
     Frontend Website: https://rizkistarter.com
@@ -227,7 +227,7 @@ paths:
         - auth
       operationId: Logout
       summary: Logout current access token
-      description: Revokes the token (when Redis is enabled) and clears the browser session cookie.
+      description: Revokes the token and clears the browser session cookie.
       security:
         - bearerAuth: []
       responses:
@@ -413,8 +413,13 @@ paths:
       tags:
         - test_db
       operationId: CreateTestDB
-      summary: Create test table row
+      summary: Create a test table row
+      description: |
+        Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token.
+        Counts as one change against the caller's quota (guests per IP per hour, users per account per hour,
+        plus daily totals). Admins are not limited.
       security:
+        - {}
         - bearerAuth: []
       requestBody:
         required: true
@@ -429,12 +434,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TestDBAPIResponse"
+        "400":
+          description: desc_test is missing, blank or longer than 255 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: |
+            A change limit was reached. `ERR_GUEST_LIMIT` means signing in lifts the limit;
+            `ERR_TOO_MANY_REQUESTS` means the signed-in or daily limit was reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     get:
       tags:
         - test_db
       operationId: GetTestDBList
-      summary: Get all test table rows
+      summary: List test table rows
+      description: |
+        Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token.
+        Returns every active row, newest first by default. `created_by` / `updated_by` are usernames, or null
+        for guests. `can_delete` tells the caller whether it may delete the row.
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: page
@@ -464,7 +488,7 @@ paths:
               - desc_test
               - created_at
               - updated_at
-            default: test_id
+            default: created_at
           description: Column used for sorting.
         - name: order_dir
           in: query
@@ -474,8 +498,15 @@ paths:
             enum:
               - asc
               - desc
-            default: asc
+            default: desc
           description: Sort direction.
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Only rows the signed-in caller created. Guests get 401.
       responses:
         "200":
           description: Paginated row list
@@ -494,8 +525,10 @@ paths:
       tags:
         - test_db
       operationId: GetTestDBByID
-      summary: Get test table row by id
+      summary: Get a test table row by id
+      description: "Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token."
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: test_id
@@ -521,8 +554,12 @@ paths:
       tags:
         - test_db
       operationId: UpdateTestDB
-      summary: Update test table row
+      summary: Update a test table row
+      description: |
+        Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token.
+        Anyone may edit any row. Counts as one change against the caller's quota.
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: test_id
@@ -544,8 +581,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TestDBAPIResponse"
+        "400":
+          description: desc_test is missing, blank or longer than 255 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Row not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: |
+            A change limit was reached. `ERR_GUEST_LIMIT` means signing in lifts the limit;
+            `ERR_TOO_MANY_REQUESTS` means the signed-in or daily limit was reached.
           content:
             application/json:
               schema:
@@ -554,7 +605,10 @@ paths:
       tags:
         - test_db
       operationId: DeleteTestDB
-      summary: Delete test table row
+      summary: Delete a test table row
+      description: |
+        Requires login. Users may delete only rows they created; admins may delete any row.
+        This is a soft delete: the row is hidden but kept. Counts as one change against the caller's quota.
       security:
         - bearerAuth: []
       parameters:
@@ -571,8 +625,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EmptyAPIResponse"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The row was created by someone else
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Row not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: |
+            A change limit was reached. `ERR_GUEST_LIMIT` means signing in lifts the limit;
+            `ERR_TOO_MANY_REQUESTS` means the signed-in or daily limit was reached.
           content:
             application/json:
               schema:
@@ -949,25 +1023,36 @@ components:
           $ref: "#/components/schemas/ReadinessResponse"
     TestDBRequest:
       type: object
+      required:
+        - desc_test
       properties:
         desc_test:
           type: string
-          nullable: true
+          minLength: 1
+          maxLength: 255
+          description: Trimmed before saving; must not be blank.
+          example: Hello from the demo
     TestDBResponse:
       type: object
       required:
         - test_id
+        - desc_test
         - created_at
+        - can_delete
       properties:
         test_id:
           type: string
           format: uuid
         desc_test:
           type: string
-          nullable: true
+          maxLength: 255
+        can_delete:
+          type: boolean
+          description: Whether the caller may delete this row.
         created_by:
           type: string
           nullable: true
+          description: Username of the creator, or null for a guest.
           example: rizki
         created_at:
           type: string

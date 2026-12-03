@@ -61,7 +61,7 @@ func newLoginUsecase(t *testing.T, users ...entity.User) (*usecase, *fakeUserRep
 
 	cfg := config.Config{JWT: config.JWTConfig{Secret: "test-secret", ExpiresInSeconds: 60}}
 	attempts := &fakeAttempts{}
-	uc := New(cfg, repo, nil, token.New(cfg), token.NewBlacklist(nil), attempts)
+	uc := New(cfg, repo, nil, token.New(cfg), token.NewBlacklist(nil), attempts, nil)
 	return uc, repo, attempts
 }
 
