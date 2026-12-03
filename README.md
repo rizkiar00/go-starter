@@ -43,11 +43,11 @@ The deployed database uses PostgreSQL on Neon Free Tier. The production deployme
   - `POST /auth/logout` private
   - `GET /auth/me` private
 - Public `test_db` CRUD demo (see [Public Test DB](#public-test-db)):
-  - `GET /test_db` guests and users
-  - `GET /test_db/{test_id}` guests and users
+  - `GET /test_db` guests and users (guests: guest rows; users: guest rows and their own; admins: all)
+  - `GET /test_db/{test_id}` guests and users, same visibility
   - `POST /test_db` guests and users
-  - `PUT /test_db/{test_id}` guests and users
-  - `DELETE /test_db/{test_id}` signed-in users, own rows only (admins: any row)
+  - `PUT /test_db/{test_id}` guests and users, rows they can see
+  - `DELETE /test_db/{test_id}` signed-in users, guest rows and their own (admins: any row)
 - Action based access management:
   - `GET /actions`
   - `POST /roles`
@@ -373,18 +373,24 @@ For the Cloud Run deployment:
 
 `test_table` is a public demo: anyone can try the API without an account.
 
-| | Read | Create | Edit | Delete |
-| --- | --- | --- | --- | --- |
-| Guest | all rows | yes | any row | no |
-| Signed-in user | all rows | yes | any row | own rows only |
-| Admin | all rows | yes | any row | any row |
+Guest rows are shared by everyone. A user's rows belong to that user: other users and guests never see them.
 
+| | Read and edit | Create | Delete |
+| --- | --- | --- | --- |
+| Guest | guest rows | yes | no |
+| Signed-in user | guest rows and own rows | yes | guest rows and own rows |
+| Admin | all rows | yes | all rows |
+
+- A row the caller may not see returns `404`, exactly like a missing row.
 - `desc_test` is required, trimmed, and at most 255 characters. The database enforces the same rule
   (`varchar(255)`, `NOT NULL`, not blank).
-- `created_by` / `updated_by` return usernames, or `null` for guests.
+- `created_by` / `updated_by` return usernames, or `null` for guests. When another signed-in user edited a
+  guest row, only admins and that user see the name: everyone else gets `updated_by: null` with
+  `updated_by_hidden: true`.
 - Each row in a list carries `can_delete`, so clients can show the delete button only where it works.
 - `GET /test_db?mine=true` lists only the signed-in caller's rows.
-- Delete is a soft delete: the row gets `is_active = false` and is hidden.
+- Delete is a soft delete: the row gets `is_active = false` and is hidden. Soft-deleted guest rows are still
+  removed for good by the daily cleanup.
 
 ### Change quotas
 
@@ -409,8 +415,8 @@ cannot overshoot them.
 There is no cron job. Instead, the first Test DB change after 24 hours have passed runs a cleanup
 ("lazy cleanup"); the `app_jobs` table makes sure only one request runs it, even across instances. It:
 
-- permanently deletes guest-created rows older than `GUEST_DATA_RETENTION_DAYS` (default `30`). Rows created by
-  signed-in users are never removed by the cleanup;
+- permanently deletes guest-created rows older than `GUEST_DATA_RETENTION_DAYS` (default `30`), soft-deleted
+  or not. Rows created by signed-in users are never removed by the cleanup;
 - removes `usage_events` older than two days, expired `revoked_tokens`, and verification or reset codes that
   expired more than a day ago.
 

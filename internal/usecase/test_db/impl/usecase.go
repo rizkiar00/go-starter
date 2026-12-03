@@ -69,17 +69,17 @@ func (u *usecase) FindAll(ctx context.Context, actor model.Actor, request model.
 		return model.TestDBListResponse{}, err
 	}
 
+	creators, err := listCreators(actor, request.Mine)
+	if err != nil {
+		return model.TestDBListResponse{}, err
+	}
+
 	option := model.TestDBFindAllOption{
 		Limit:    request.Limit,
 		Offset:   (request.Page - 1) * request.Limit,
 		OrderBy:  orderBy,
 		OrderDir: orderDir,
-	}
-	if request.Mine {
-		if actor.IsGuest() {
-			return model.TestDBListResponse{}, customerror.Unauthorized(constant.MessageMineRequiresLogin)
-		}
-		option.CreatedBy = actor.UserID
+		Creators: creators,
 	}
 
 	rows, total, err := u.repo.FindAll(ctx, option)
@@ -106,7 +106,7 @@ func (u *usecase) FindAll(ctx context.Context, actor model.Actor, request model.
 }
 
 func (u *usecase) FindByID(ctx context.Context, actor model.Actor, id string) (model.TestDBResponse, error) {
-	row, err := u.repo.FindByID(ctx, id)
+	row, err := u.findAccessible(ctx, actor, id)
 	if err != nil {
 		return model.TestDBResponse{}, err
 	}
@@ -119,8 +119,8 @@ func (u *usecase) Update(ctx context.Context, actor model.Actor, id string, requ
 	if err != nil {
 		return model.TestDBResponse{}, err
 	}
-	// Check the row exists first, so a typo in the ID does not use up quota.
-	if _, err := u.repo.FindByID(ctx, id); err != nil {
+	// Check access first, so a typo in the ID does not use up quota.
+	if _, err := u.findAccessible(ctx, actor, id); err != nil {
 		return model.TestDBResponse{}, err
 	}
 	if err := u.quota.Reserve(ctx, actor); err != nil {
@@ -141,12 +141,8 @@ func (u *usecase) Delete(ctx context.Context, actor model.Actor, id string) erro
 		return customerror.Unauthorized(constant.MessageUnauthorized)
 	}
 
-	row, err := u.repo.FindByID(ctx, id)
-	if err != nil {
+	if _, err := u.findAccessible(ctx, actor, id); err != nil {
 		return err
-	}
-	if !canDelete(row, actor) {
-		return customerror.Forbidden(constant.MessageDeleteOwnDataOnly)
 	}
 	if err := u.quota.Reserve(ctx, actor); err != nil {
 		return err
@@ -178,16 +174,53 @@ func validateDescTest(value *string) (string, error) {
 	return descTest, nil
 }
 
-// canDelete: admins may delete any row, users only rows they created, guests none.
-func canDelete(row entity.TestTable, actor model.Actor) bool {
-	if actor.IsGuest() {
-		return false
+// findAccessible returns the row, or 404 when the caller may not access it,
+// so another user's row looks exactly like a missing one.
+func (u *usecase) findAccessible(ctx context.Context, actor model.Actor, id string) (entity.TestTable, error) {
+	row, err := u.repo.FindByID(ctx, id)
+	if err != nil {
+		return entity.TestTable{}, err
 	}
-	if actor.IsAdmin() {
+	if !canAccess(row, actor) {
+		return entity.TestTable{}, customerror.NotFound(constant.MessageDataNotFound)
+	}
+
+	return row, nil
+}
+
+// listCreators is the list form of canAccess. Mine narrows the list to the
+// caller's own rows.
+func listCreators(actor model.Actor, mine bool) (*model.TestDBCreators, error) {
+	if mine {
+		if actor.IsGuest() {
+			return nil, customerror.Unauthorized(constant.MessageMineRequiresLogin)
+		}
+		return &model.TestDBCreators{UserID: actor.UserID}, nil
+	}
+
+	switch {
+	case actor.IsAdmin():
+		return nil, nil
+	case actor.IsGuest():
+		return &model.TestDBCreators{Guests: true}, nil
+	default:
+		return &model.TestDBCreators{Guests: true, UserID: actor.UserID}, nil
+	}
+}
+
+// canAccess: guest rows are shared by everyone, a user's rows belong to that
+// user, and admins reach every row. Whoever can see a row can edit it.
+func canAccess(row entity.TestTable, actor model.Actor) bool {
+	if actor.IsAdmin() || row.CreatedBy == nil {
 		return true
 	}
 
-	return row.CreatedBy != nil && *row.CreatedBy == actor.UserID
+	return !actor.IsGuest() && *row.CreatedBy == actor.UserID
+}
+
+// canDelete: signed-in callers may delete every row they can access.
+func canDelete(row entity.TestTable, actor model.Actor) bool {
+	return !actor.IsGuest() && canAccess(row, actor)
 }
 
 // actorID is the value stored in created_by / updated_by: the user ID, or
@@ -202,14 +235,23 @@ func actorID(actor model.Actor) *string {
 }
 
 func toResponse(row entity.TestTable, actor model.Actor) model.TestDBResponse {
+	// A guest row may have been edited by any signed-in user. Only admins and
+	// that user see the name; everyone else sees that a member changed it.
+	updatedBy := row.UpdatedByUsername
+	updatedByHidden := row.UpdatedBy != nil && !actor.IsAdmin() && *row.UpdatedBy != actor.UserID
+	if updatedByHidden {
+		updatedBy = nil
+	}
+
 	return model.TestDBResponse{
-		TestID:    row.TestID,
-		DescTest:  row.DescTest,
-		CreatedBy: row.CreatedByUsername,
-		CreatedAt: row.CreatedAt,
-		UpdatedBy: row.UpdatedByUsername,
-		UpdatedAt: row.UpdatedAt,
-		CanDelete: canDelete(row, actor),
+		TestID:          row.TestID,
+		DescTest:        row.DescTest,
+		CreatedBy:       row.CreatedByUsername,
+		CreatedAt:       row.CreatedAt,
+		UpdatedBy:       updatedBy,
+		UpdatedAt:       row.UpdatedAt,
+		UpdatedByHidden: updatedByHidden,
+		CanDelete:       canDelete(row, actor),
 	}
 }
 

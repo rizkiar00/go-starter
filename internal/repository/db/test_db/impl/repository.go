@@ -39,8 +39,8 @@ func (r *repository) FindAll(ctx context.Context, option model.TestDBFindAllOpti
 	}
 
 	query := r.db.WithContext(ctx).Model(&entity.TestTable{}).Where("test_table.is_active = ?", true)
-	if option.CreatedBy != "" {
-		query = query.Where("test_table.created_by = ?", option.CreatedBy)
+	if option.Creators != nil {
+		query = whereCreators(query, *option.Creators)
 	}
 
 	// Count on a fresh session so it does not leak into the list query below.
@@ -125,6 +125,19 @@ func (r *repository) SoftDelete(ctx context.Context, id string, deletedBy string
 	}
 
 	return nil
+}
+
+func whereCreators(query *gorm.DB, creators model.TestDBCreators) *gorm.DB {
+	switch {
+	case creators.Guests && creators.UserID != "":
+		return query.Where("(test_table.created_by IS NULL OR test_table.created_by = ?)", creators.UserID)
+	case creators.Guests:
+		return query.Where("test_table.created_by IS NULL")
+	case creators.UserID != "":
+		return query.Where("test_table.created_by = ?", creators.UserID)
+	default:
+		return query.Where("1 = 0")
+	}
 }
 
 func withUsernames(query *gorm.DB) *gorm.DB {

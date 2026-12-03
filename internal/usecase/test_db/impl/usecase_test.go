@@ -228,8 +228,8 @@ func TestAdminIsNotLimited(t *testing.T) {
 	}
 }
 
-func TestGuestCanEditAnyRowAnonymously(t *testing.T) {
-	uc, repo, usage, _ := newTestUsecase(entity.TestTable{TestID: "r1", DescTest: "old", CreatedBy: ptr("user-alice")})
+func TestGuestEditsGuestRowsAnonymously(t *testing.T) {
+	uc, repo, usage, _ := newTestUsecase(entity.TestTable{TestID: "r1", DescTest: "old"})
 
 	if _, err := uc.Update(context.Background(), guest, "r1", model.UpdateTestDBRequest{DescTest: ptr("new")}); err != nil {
 		t.Fatal(err)
@@ -239,6 +239,48 @@ func TestGuestCanEditAnyRowAnonymously(t *testing.T) {
 	}
 	if len(usage.calls) != 1 {
 		t.Fatal("an edit must count against the quota")
+	}
+}
+
+func TestAccessRules(t *testing.T) {
+	aliceRow := entity.TestTable{TestID: "alice-row", CreatedBy: ptr("user-alice")}
+	bobRow := entity.TestTable{TestID: "bob-row", CreatedBy: ptr("user-bob")}
+	guestRow := entity.TestTable{TestID: "guest-row"}
+
+	tests := []struct {
+		name   string
+		actor  model.Actor
+		rowID  string
+		access bool
+	}{
+		{name: "guest reaches guest rows", actor: guest, rowID: "guest-row", access: true},
+		{name: "guest cannot reach a user's row", actor: guest, rowID: "alice-row"},
+		{name: "user reaches guest rows", actor: alice, rowID: "guest-row", access: true},
+		{name: "user reaches own rows", actor: alice, rowID: "alice-row", access: true},
+		{name: "user cannot reach another user's row", actor: alice, rowID: "bob-row"},
+		{name: "admin reaches every row", actor: admin, rowID: "bob-row", access: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uc, repo, usage, _ := newTestUsecase(aliceRow, bobRow, guestRow)
+			ctx := context.Background()
+
+			_, findErr := uc.FindByID(ctx, tt.actor, tt.rowID)
+			_, updateErr := uc.Update(ctx, tt.actor, tt.rowID, model.UpdateTestDBRequest{DescTest: ptr("new")})
+
+			if tt.access {
+				if findErr != nil || updateErr != nil {
+					t.Fatalf("expected access, got find %v, update %v", findErr, updateErr)
+				}
+				return
+			}
+			// A row the caller may not reach looks exactly like a missing one.
+			assertError(t, findErr, http.StatusNotFound, constant.CodeNotFound)
+			assertError(t, updateErr, http.StatusNotFound, constant.CodeNotFound)
+			if len(repo.updatedBy) != 0 || len(usage.calls) != 0 {
+				t.Fatal("a refused edit must not write or use quota")
+			}
+		})
 	}
 }
 
@@ -265,10 +307,10 @@ func TestDeleteRules(t *testing.T) {
 		status int
 		code   string
 	}{
-		{name: "guest cannot delete", actor: guest, rowID: "alice-row", status: http.StatusUnauthorized, code: constant.CodeUnauthorized},
+		{name: "guest cannot delete", actor: guest, rowID: "guest-row", status: http.StatusUnauthorized, code: constant.CodeUnauthorized},
 		{name: "user deletes own row", actor: alice, rowID: "alice-row"},
-		{name: "user cannot delete someone else's row", actor: alice, rowID: "bob-row", status: http.StatusForbidden, code: constant.CodeForbidden},
-		{name: "user cannot delete a guest row", actor: alice, rowID: "guest-row", status: http.StatusForbidden, code: constant.CodeForbidden},
+		{name: "user deletes a guest row", actor: alice, rowID: "guest-row"},
+		{name: "user cannot delete another user's row", actor: alice, rowID: "bob-row", status: http.StatusNotFound, code: constant.CodeNotFound},
 		{name: "admin deletes any row", actor: admin, rowID: "bob-row"},
 	}
 	for _, tt := range tests {
@@ -295,34 +337,72 @@ func TestDeleteRules(t *testing.T) {
 }
 
 func TestCanDeleteFlag(t *testing.T) {
-	row := entity.TestTable{TestID: "r1", CreatedBy: ptr("user-alice")}
-	if toResponse(row, guest).CanDelete || !toResponse(row, alice).CanDelete || !toResponse(row, admin).CanDelete {
-		t.Fatal("can_delete must be true only for the owner and admins")
+	aliceRow := entity.TestTable{TestID: "r1", CreatedBy: ptr("user-alice")}
+	guestRow := entity.TestTable{TestID: "r2"}
+	if toResponse(aliceRow, guest).CanDelete || !toResponse(aliceRow, alice).CanDelete || !toResponse(aliceRow, admin).CanDelete {
+		t.Fatal("can_delete on a user's row must be true only for the owner and admins")
 	}
-	if toResponse(row, model.Actor{UserID: "user-bob", Role: constant.RoleUser}).CanDelete {
-		t.Fatal("other users must not be offered delete")
+	if toResponse(guestRow, guest).CanDelete || !toResponse(guestRow, alice).CanDelete {
+		t.Fatal("can_delete on a guest row must be true for signed-in callers only")
 	}
 }
 
-func TestMineFilter(t *testing.T) {
-	uc, repo, _, _ := newTestUsecase()
+func TestUpdaterNameIsHiddenFromOthers(t *testing.T) {
+	row := entity.TestTable{TestID: "r1", UpdatedBy: ptr("user-bob"), UpdatedByUsername: ptr("bob")}
+	bob := model.Actor{UserID: "user-bob", Username: "bob", Role: constant.RoleUser}
 
+	for _, actor := range []model.Actor{guest, alice} {
+		response := toResponse(row, actor)
+		if response.UpdatedBy != nil || !response.UpdatedByHidden {
+			t.Fatalf("%q must not see the updater's name, got %+v", actor.Username, response)
+		}
+	}
+	for _, actor := range []model.Actor{bob, admin} {
+		response := toResponse(row, actor)
+		if response.UpdatedBy == nil || *response.UpdatedBy != "bob" || response.UpdatedByHidden {
+			t.Fatalf("%q must see the updater's name, got %+v", actor.Username, response)
+		}
+	}
+
+	guestEdit := toResponse(entity.TestTable{TestID: "r2", UpdatedAt: &time.Time{}}, alice)
+	if guestEdit.UpdatedBy != nil || guestEdit.UpdatedByHidden {
+		t.Fatalf("a guest edit must read as a guest, got %+v", guestEdit)
+	}
+}
+
+func TestListVisibility(t *testing.T) {
+	tests := []struct {
+		name  string
+		actor model.Actor
+		mine  bool
+		want  *model.TestDBCreators
+	}{
+		{name: "guest sees guest rows", actor: guest, want: &model.TestDBCreators{Guests: true}},
+		{name: "user sees guest rows and own", actor: alice, want: &model.TestDBCreators{Guests: true, UserID: "user-alice"}},
+		{name: "user mine filter", actor: alice, mine: true, want: &model.TestDBCreators{UserID: "user-alice"}},
+		{name: "admin sees every row", actor: admin, want: nil},
+		{name: "admin mine filter", actor: admin, mine: true, want: &model.TestDBCreators{UserID: "user-admin"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uc, repo, _, _ := newTestUsecase()
+
+			if _, err := uc.FindAll(context.Background(), tt.actor, model.TestDBListRequest{Mine: tt.mine}); err != nil {
+				t.Fatal(err)
+			}
+			got := repo.lastOption.Creators
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+			if repo.lastOption.OrderBy != constant.OrderByCreatedAt || repo.lastOption.OrderDir != constant.OrderDirDesc {
+				t.Fatalf("default order must be newest first, got %+v", repo.lastOption)
+			}
+		})
+	}
+
+	uc, _, _, _ := newTestUsecase()
 	_, err := uc.FindAll(context.Background(), guest, model.TestDBListRequest{Mine: true})
 	assertError(t, err, http.StatusUnauthorized, constant.CodeUnauthorized)
-
-	if _, err := uc.FindAll(context.Background(), alice, model.TestDBListRequest{Mine: true}); err != nil {
-		t.Fatal(err)
-	}
-	if repo.lastOption.CreatedBy != "user-alice" {
-		t.Fatalf("mine must filter by the caller, got %q", repo.lastOption.CreatedBy)
-	}
-
-	if _, err := uc.FindAll(context.Background(), alice, model.TestDBListRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	if repo.lastOption.CreatedBy != "" || repo.lastOption.OrderBy != constant.OrderByCreatedAt || repo.lastOption.OrderDir != constant.OrderDirDesc {
-		t.Fatalf("default list must show everyone's rows newest first, got %+v", repo.lastOption)
-	}
 }
 
 func TestGuestKeyGroupsIPv6By64(t *testing.T) {

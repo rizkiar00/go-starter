@@ -455,7 +455,8 @@ paths:
       summary: List test table rows
       description: |
         Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token.
-        Returns every active row, newest first by default. `created_by` / `updated_by` are usernames, or null
+        Returns active rows, newest first by default. Guests see rows created by guests; signed-in users see
+        guest rows plus their own; admins see every row. `created_by` / `updated_by` are usernames, or null
         for guests. `can_delete` tells the caller whether it may delete the row.
       security:
         - {}
@@ -526,7 +527,9 @@ paths:
         - test_db
       operationId: GetTestDBByID
       summary: Get a test table row by id
-      description: "Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token."
+      description: |
+        Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token.
+        A row the caller may not see (another user's row) returns 404, like a missing one.
       security:
         - {}
         - bearerAuth: []
@@ -557,7 +560,8 @@ paths:
       summary: Update a test table row
       description: |
         Open to guests: no login needed. Signed-in callers send the session cookie or a Bearer token.
-        Anyone may edit any row. Counts as one change against the caller's quota.
+        Callers may edit every row they can see: guests edit guest rows, users edit guest rows and their own,
+        admins edit any row. Other rows return 404. Counts as one change against the caller's quota.
       security:
         - {}
         - bearerAuth: []
@@ -607,8 +611,9 @@ paths:
       operationId: DeleteTestDB
       summary: Delete a test table row
       description: |
-        Requires login. Users may delete only rows they created; admins may delete any row.
-        This is a soft delete: the row is hidden but kept. Counts as one change against the caller's quota.
+        Requires login. Users may delete guest rows and their own; admins may delete any row. Other rows
+        return 404. This is a soft delete: the row is hidden but kept until the guest cleanup or forever for
+        users' rows. Counts as one change against the caller's quota.
       security:
         - bearerAuth: []
       parameters:
@@ -627,12 +632,6 @@ paths:
                 $ref: "#/components/schemas/EmptyAPIResponse"
         "401":
           description: Not signed in
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: The row was created by someone else
           content:
             application/json:
               schema:
@@ -1060,11 +1059,17 @@ components:
         updated_by:
           type: string
           nullable: true
+          description: Username of the last editor, or null for a guest or when `updated_by_hidden` is true.
           example: rizki
         updated_at:
           type: string
           format: date-time
           nullable: true
+        updated_by_hidden:
+          type: boolean
+          description: |
+            True when another signed-in user made the last change. Only admins and that user see the name;
+            show it as a member.
     TestDBAPIResponse:
       type: object
       required:
